@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { OrderForm } from '@/components/public/OrderForm';
 
-export const metadata: Metadata = { title: 'Home delivery | Kashi Medicos' };
+export const metadata: Metadata = { title: 'Home delivery' };
 
 export default async function OrderPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { add } = await searchParams;

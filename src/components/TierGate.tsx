@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { useApp } from './AppProvider';
-import { TIER_LABELS } from '@/lib/compliance';
+import { TIER_LABELS, hasTier } from '@/lib/compliance';
 import { telHref } from '@/lib/labels';
 import type { PackageTier } from '@/lib/types';
 
@@ -19,16 +19,17 @@ export function TierGate({
   children: React.ReactNode;
   staff?: boolean;
 }) {
-  const { mode, setPackageTier, storeProfile } = useApp();
+  const { isSample, packageTier, setPackageTier, storeProfile } = useApp();
   const name = TIER_LABELS[tier].name;
+  const locked = !hasTier(packageTier, tier);
   return (
     <section className={staff ? 'max-w-xl' : 'wrap max-w-2xl! py-20 sm:py-28'}>
       <h1 className="title">{staff ? title : `${title} isn’t available online here`}</h1>
       <p className="mt-3 text-lg text-muted">
-        {staff ? children : `Call ${storeProfile.storeName} or visit the counter and we’ll help you there.`}
+        {staff ? children : `${storeProfile.phone ? `Call ${storeProfile.storeName} or visit` : `Visit ${storeProfile.storeName} at`} the counter and we’ll help you there.`}
       </p>
       <div className="mt-7 flex flex-wrap gap-3">
-        {!staff && (
+        {!staff && storeProfile.phone && (
           <a href={telHref(storeProfile.phone)} className="btn btn-primary">
             Call {storeProfile.phone}
           </a>
@@ -38,13 +39,12 @@ export function TierGate({
             Check medicine stock
           </Link>
         )}
-        {mode === 'demo' && (
+        {locked && (staff || isSample) && (
           <button type="button" className={staff ? 'btn btn-primary' : 'btn btn-text'} onClick={() => setPackageTier(tier)}>
             Preview the {name} package
           </button>
         )}
       </div>
-      {staff && mode !== 'demo' && <p className="mt-6">This is part of the {name} package.</p>}
     </section>
   );
 }

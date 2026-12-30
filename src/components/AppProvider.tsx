@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AuditLogEntry,
   InquiryRecord,
@@ -13,23 +13,36 @@ import {
 } from '@/lib/types';
 import {
   AppStateSnapshot,
-  fillNulls,
-  getDefaultSnapshot,
+  SAMPLE_SLUG,
   loadFixtureState,
-  loadLocalState,
+  loadStore,
   makeAuditLog,
-  resetLocalState,
-  saveLocalState,
+  newReference,
+  resetSample,
+  saveStore,
+  startingSnapshot,
 } from '@/lib/data/adapter';
 import { DATA_MODE_EVENT, getDataMode } from '@/lib/data/data-mode';
-import { isSupabaseConfigured } from '@/lib/supabase/env';
-import { createBrowserSupabaseClient } from '@/lib/supabase/client';
+import { hasTier } from '@/lib/compliance';
+import { contactGaps, deliveryGaps, missingDetails, pharmacistActor, type Gap } from '@/lib/disclosures';
 
 interface AppContextValue {
   hydrated: boolean;
   /** Changes when the whole dataset is swapped; key form state on it so drafts never go stale. */
   dataVersion: number;
-  mode: 'demo' | 'supabase';
+  /** False when no pharmacy has this address. */
+  found: boolean;
+  isSample: boolean;
+  /** Turns `/medicines` into this pharmacy's own address for it. */
+  path: (href: string) => string;
+  /** Public details still to be given. The page is a draft until this is empty. */
+  missing: Gap[];
+  /** Questions are open: the package includes them and a complaints contact is named. */
+  answers: boolean;
+  /** Delivery is open: the package includes it and everything a customer must see first is there. */
+  delivers: boolean;
+  /** The last change is on screen but the browser refused to keep it. */
+  saveFailed: boolean;
   packageTier: PackageTier;
   storeProfile: StoreProfile;
   pharmacistProfile: PharmacistProfile;
@@ -45,7 +58,7 @@ interface AppContextValue {
   upsertMedicine: (item: MedicineItem) => void;
   deleteMedicine: (id: string) => void;
   bulkImportMedicines: (items: MedicineItem[], replaceExisting: boolean) => void;
-  refreshStockTimestamp: () => void;
+  confirmStock: (checkedBy: string) => void;
   submitInquiry: (inquiry: Omit<InquiryRecord, 'id' | 'referenceCode' | 'consentTimestamp' | 'consentNoticeVersion' | 'status' | 'createdAt'>) => InquiryRecord;
   withdrawInquiryConsent: (referenceCode: string) => boolean;
   updateInquiryStatus: (id: string, status: InquiryRecord['status']) => void;
@@ -57,117 +70,53 @@ interface AppContextValue {
     rejectionReason?: string
   ) => void;
   updateDarkPatternAudit: (checks: Record<string, boolean>, markComplete?: boolean) => void;
-  setAdminDemoSession: (authenticated: boolean, actorName?: string) => void;
+  signIn: (name: string) => void;
+  signOut: () => void;
   resetDemoData: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AppStateSnapshot>(() => getDefaultSnapshot());
+export function AppProvider({ slug, children }: { slug: string; children: React.ReactNode }) {
+  const isSample = slug === SAMPLE_SLUG;
+  const [state, setState] = useState<AppStateSnapshot>(() => startingSnapshot(slug));
+  const [found, setFound] = useState(true);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const changed = useRef(false);
   const [hydrated, setHydrated] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
-  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
-  const [adminActor, setAdminActor] = useState('Meenakshi Tripathi (UPSPC-R-048219)');
+  const [adminActor, setAdminActor] = useState('');
 
   useEffect(() => {
     const load = async () => {
-      // The demo path stays synchronous so the first paint is not delayed.
-      const next = getDataMode() === 'demo' ? loadLocalState() : ((await loadFixtureState()) ?? loadLocalState());
-      setState(next);
+      // The usual path stays synchronous so the first paint is not delayed.
+      const next = getDataMode() === 'demo' ? loadStore(slug) : ((await loadFixtureState(slug)) ?? loadStore(slug));
+      changed.current = false;
+      setFound(next !== null);
+      if (next) setState(next);
       setDataVersion((v) => v + 1);
       setHydrated(true);
     };
     void load();
     window.addEventListener(DATA_MODE_EVENT, load);
-
-    if (isSupabaseConfigured()) {
-      const supabase = createBrowserSupabaseClient();
-      if (supabase) {
-        supabase.auth.getSession().then(({ data }) => {
-          if (data.session?.user?.email) {
-            setAdminAuthenticated(true);
-            setAdminActor(data.session.user.email);
-          }
-        });
-        // Attempt background hydration from Supabase public statutory tables
-        Promise.all([
-          supabase.from('store_profile').select('*').limit(1).maybeSingle(),
-          supabase.from('pharmacist_profile').select('*').limit(1).maybeSingle(),
-          supabase.from('medicine_stock').select('*').order('brand_name'),
-        ])
-          .then(([storeRes, pharmRes, stockRes]) => {
-            if (storeRes.data || pharmRes.data || (stockRes.data && stockRes.data.length > 0)) {
-              setState((prev) => ({
-                ...prev,
-                storeProfile: storeRes.data
-                  ? fillNulls({
-                      ...prev.storeProfile,
-                      id: storeRes.data.id,
-                      storeName: storeRes.data.store_name,
-                      licenceTitle: storeRes.data.licence_title,
-                      entityType: storeRes.data.entity_type,
-                      cinNumber: storeRes.data.cin_number ?? '',
-                      gstin: storeRes.data.gstin ?? '',
-                      fssaiNumber: storeRes.data.fssai_number ?? '',
-                      form20Number: storeRes.data.form_20_number,
-                      form21Number: storeRes.data.form_21_number,
-                      licenceHolderName: storeRes.data.licence_holder_name,
-                      licensingAuthority: storeRes.data.licensing_authority,
-                      premisesAddress: storeRes.data.premises_address,
-                      revenueDistrict: storeRes.data.revenue_district,
-                      stateName: storeRes.data.state_name,
-                      pincode: storeRes.data.pincode,
-                      phone: storeRes.data.phone,
-                      fax: storeRes.data.fax ?? '',
-                      email: storeRes.data.email,
-                      registeredRxEmail: storeRes.data.registered_rx_email,
-                      operatingHours: storeRes.data.operating_hours,
-                      hospitalPtrPtcMode: storeRes.data.hospital_ptr_ptc_mode,
-                      stockLastUpdatedAt: storeRes.data.stock_last_updated_at,
-                      siteUrl: storeRes.data.site_url ?? '',
-                      grievanceOfficerName: storeRes.data.grievance_officer_name,
-                      grievanceOfficerDesignation: storeRes.data.grievance_officer_designation,
-                      grievanceOfficerEmail: storeRes.data.grievance_officer_email,
-                      grievanceOfficerPhone: storeRes.data.grievance_officer_phone,
-                      nchPartnerId: storeRes.data.nch_partner_id ?? '',
-                      darkPatternAuditCompletedAt: storeRes.data.dark_pattern_audit_completed_at,
-                      darkPatternAuditState: storeRes.data.dark_pattern_audit_state ?? {},
-                      returnPolicy: storeRes.data.return_policy ?? prev.storeProfile.returnPolicy,
-                    })
-                  : prev.storeProfile,
-                pharmacistProfile: pharmRes.data
-                  ? fillNulls({
-                      id: pharmRes.data.id,
-                      fullName: pharmRes.data.full_name,
-                      qualification: pharmRes.data.qualification,
-                      councilName: pharmRes.data.council_name,
-                      registrationNumber: pharmRes.data.registration_number,
-                      registrationValidUpto: pharmRes.data.registration_valid_upto,
-                      dutyHours: pharmRes.data.duty_hours,
-                      photoUrl: pharmRes.data.photo_url,
-                      isInCharge: pharmRes.data.is_in_charge,
-                    })
-                  : prev.pharmacistProfile,
-              }));
-            }
-          })
-          .catch(() => {
-            // Silently retain local fallback if Supabase tables are not migrated yet
-          });
-      }
-    }
-
     return () => window.removeEventListener(DATA_MODE_EVENT, load);
-  }, []);
+  }, [slug]);
+
+  useEffect(() => {
+    if (!changed.current) return;
+    changed.current = false;
+    setSaveFailed(!saveStore(slug, state));
+  }, [slug, state]);
 
   const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot) => {
-    setState((prev) => {
-      const next = updater(prev);
-      saveLocalState(next);
-      return next;
-    });
+    changed.current = true;
+    setState(updater);
   }, []);
+
+  const path = useCallback(
+    (href: string) => `/site/${slug}${href === '/' ? '' : href.startsWith('/#') ? href.slice(1) : href}`,
+    [slug]
+  );
 
   const setPackageTier = useCallback(
     (tier: PackageTier) => {
@@ -176,7 +125,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         packageTier: tier,
         auditLogs: [
           makeAuditLog(
-            'Demo Switcher',
+            'Package preview',
             'TIER_CHANGED',
             'tier',
             tier,
@@ -216,7 +165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               'PHARMACIST_UPDATED',
               'pharmacist',
               updated.registrationNumber,
-              `Updated the pharmacist details for ${updated.fullName}.`
+              `Updated the pharmacist details${updated.fullName ? ` for ${updated.fullName}` : ''}.`
             ),
             ...prev.auditLogs,
           ].slice(0, 100),
@@ -236,7 +185,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : [stamped, ...prev.medicines];
         return {
           ...prev,
-          storeProfile: { ...prev.storeProfile, stockLastUpdatedAt: stamped.updatedAt },
           medicines,
           auditLogs: [
             makeAuditLog(
@@ -260,7 +208,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const target = prev.medicines.find((m) => m.id === id);
         return {
           ...prev,
-          storeProfile: { ...prev.storeProfile, stockLastUpdatedAt: new Date().toISOString() },
           medicines: prev.medicines.filter((m) => m.id !== id),
           auditLogs: [
             makeAuditLog(
@@ -280,10 +227,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const bulkImportMedicines = useCallback(
     (items: MedicineItem[], replaceExisting: boolean) => {
-      const now = new Date().toISOString();
       commit((prev) => ({
         ...prev,
-        storeProfile: { ...prev.storeProfile, stockLastUpdatedAt: now },
         medicines: replaceExisting
           ? items
           : [
@@ -305,23 +250,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [commit, adminActor]
   );
 
-  const refreshStockTimestamp = useCallback(() => {
-    const now = new Date().toISOString();
-    commit((prev) => ({
-      ...prev,
-      storeProfile: { ...prev.storeProfile, stockLastUpdatedAt: now },
-      auditLogs: [
-        makeAuditLog(
-          adminActor,
-          'STOCK_REFRESHED',
-          'stock',
-          prev.storeProfile.id,
-          `Stock list checked, ${prev.medicines.length} medicines.`
-        ),
-        ...prev.auditLogs,
-      ].slice(0, 100),
-    }));
-  }, [commit, adminActor]);
+  // The only thing that moves the public date. Editing an item does not mean the whole list was checked.
+  const confirmStock = useCallback(
+    (checkedBy: string) => {
+      const now = new Date().toISOString();
+      commit((prev) => ({
+        ...prev,
+        storeProfile: { ...prev.storeProfile, stockLastUpdatedAt: now, stockConfirmedBy: checkedBy },
+        auditLogs: [
+          makeAuditLog(
+            checkedBy,
+            'STOCK_CONFIRMED',
+            'stock',
+            prev.storeProfile.id,
+            `Checked the stock list against the shelf, ${prev.medicines.length} medicines.`
+          ),
+          ...prev.auditLogs,
+        ].slice(0, 100),
+      }));
+    },
+    [commit]
+  );
 
   const submitInquiry = useCallback(
     (
@@ -334,7 +283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const record: InquiryRecord = {
         ...payload,
         id: `inq-${Date.now()}`,
-        referenceCode: `KM-INQ-2026-${String(Math.floor(1000 + Math.random() * 9000))}`,
+        referenceCode: newReference('INQ', state.inquiries.map((i) => i.referenceCode)),
         consentTimestamp: now,
         consentNoticeVersion: 'DPDP-2026-v1',
         status: 'new',
@@ -356,7 +305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       return record;
     },
-    [commit]
+    [commit, state.inquiries]
   );
 
   const withdrawInquiryConsent = useCallback(
@@ -430,16 +379,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const record: RxOrderRecord = {
         ...payload,
         id: `ord-${Date.now()}`,
-        orderCode: `KM-RX-2026-${String(Math.floor(1000 + Math.random() * 9000))}`,
+        orderCode: newReference('RX', state.rxOrders.map((o) => o.orderCode)),
         consentTimestamp: now.toISOString(),
         verificationStatus: 'pending',
         rule65Checklist: {
           prescriberIdentityVerified: false,
           patientIdentityVerified: false,
-          rxDateWithinLimit: true,
+          rxDateWithinLimit: false,
           dosageAndQtyLegible: false,
-          noSubstitutionLocked: true,
-          notExcludedSchedule: true,
+          noSubstitutionLocked: false,
+          notExcludedSchedule: false,
         },
         verifiedByPharmacist: null,
         verifiedAt: null,
@@ -463,7 +412,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       return record;
     },
-    [commit]
+    [commit, state.rxOrders]
   );
 
   const reviewRxOrder = useCallback(
@@ -476,6 +425,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       commit((prev) => {
         const target = prev.rxOrders.find((o) => o.id === orderId);
+        const reviewer = decision === 'approved' ? pharmacistActor(prev.pharmacistProfile) : adminActor;
+        // An approval must carry a registered pharmacist's name.
+        if (!reviewer) return prev;
         return {
           ...prev,
           rxOrders: prev.rxOrders.map((o) =>
@@ -484,7 +436,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   ...o,
                   verificationStatus: decision,
                   rule65Checklist: checklist,
-                  verifiedByPharmacist: adminActor,
+                  verifiedByPharmacist: reviewer,
                   verifiedAt: now,
                   rejectionReason: decision === 'rejected' ? rejectionReason || 'The prescription could not be verified.' : null,
                 }
@@ -492,7 +444,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ),
           auditLogs: [
             makeAuditLog(
-              adminActor,
+              reviewer,
               decision === 'approved' ? 'RX_APPROVED' : 'RX_REJECTED',
               'rx_order',
               target?.orderCode ?? orderId,
@@ -535,31 +487,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [commit, adminActor]
   );
 
-  const setAdminDemoSession = useCallback((authenticated: boolean, actorName?: string) => {
-    setAdminAuthenticated(authenticated);
-    if (actorName) setAdminActor(actorName);
-  }, []);
+  const signIn = useCallback((name: string) => setAdminActor(name), []);
+  const signOut = useCallback(() => setAdminActor(''), []);
 
   const resetDemoData = useCallback(() => {
-    const fresh = resetLocalState();
-    setState(fresh);
+    setState(resetSample());
     setDataVersion((v) => v + 1);
   }, []);
+
+  const { storeProfile, pharmacistProfile, medicines, packageTier } = state;
+  const missing = useMemo(() => missingDetails(storeProfile, pharmacistProfile, medicines), [storeProfile, pharmacistProfile, medicines]);
+  const reachable = contactGaps(storeProfile).length === 0;
+  const answers = hasTier(packageTier, 'growth') && reachable;
+  const delivers = hasTier(packageTier, 'pro') && reachable && deliveryGaps(storeProfile, pharmacistProfile).length === 0;
 
   return (
     <AppContext.Provider
       value={{
         hydrated,
         dataVersion,
-        mode: state.mode,
-        packageTier: state.packageTier,
-        storeProfile: state.storeProfile,
-        pharmacistProfile: state.pharmacistProfile,
-        medicines: state.medicines,
+        found,
+        isSample,
+        path,
+        missing,
+        answers,
+        delivers,
+        saveFailed,
+        packageTier,
+        storeProfile,
+        pharmacistProfile,
+        medicines,
         inquiries: state.inquiries,
         rxOrders: state.rxOrders,
         auditLogs: state.auditLogs,
-        adminAuthenticated,
+        adminAuthenticated: adminActor !== '',
         adminActor,
         setPackageTier,
         updateStoreProfile,
@@ -567,14 +528,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         upsertMedicine,
         deleteMedicine,
         bulkImportMedicines,
-        refreshStockTimestamp,
+        confirmStock,
         submitInquiry,
         withdrawInquiryConsent,
         updateInquiryStatus,
         submitRxOrder,
         reviewRxOrder,
         updateDarkPatternAudit,
-        setAdminDemoSession,
+        signIn,
+        signOut,
         resetDemoData,
       }}
     >

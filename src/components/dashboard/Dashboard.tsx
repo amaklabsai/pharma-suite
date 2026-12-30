@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import {
   ArrowSquareOut,
   ChatCircleText,
@@ -20,8 +20,6 @@ import { TierGate } from '@/components/TierGate';
 import { TierSwitcher } from '@/components/TierSwitcher';
 import { cx, useToast } from '@/components/ui';
 import { hasTier } from '@/lib/compliance';
-import { createBrowserSupabaseClient } from '@/lib/supabase/client';
-import { isSupabaseConfigured } from '@/lib/supabase/env';
 import type { PackageTier } from '@/lib/types';
 import { Activity } from './Activity';
 import { Audit } from './Audit';
@@ -70,7 +68,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: Icon; tier?: PackageTier
 export const okToLeave = () => !document.querySelector('[data-dirty="true"]') || window.confirm('Leave without saving your changes?');
 
 export function Dashboard() {
-  const { hydrated, dataVersion, mode, packageTier, storeProfile, adminAuthenticated, adminActor, inquiries, rxOrders, setAdminDemoSession, resetDemoData } =
+  const { hydrated, dataVersion, isSample, packageTier, storeProfile, adminAuthenticated, adminActor, inquiries, rxOrders, signOut, resetDemoData } =
     useApp();
   const toast = useToast();
   const [section, setSection] = useState<SectionKey>('today');
@@ -106,12 +104,6 @@ export function Dashboard() {
     inquiries: hasTier(packageTier, 'growth') ? inquiries.filter((i) => i.status === 'new').length : 0,
   };
 
-  const signOut = async () => {
-    if (!okToLeave()) return;
-    if (isSupabaseConfigured()) await createBrowserSupabaseClient()?.auth.signOut();
-    setAdminDemoSession(false);
-  };
-
   const account = (
     <div className="space-y-5">
       <TierSwitcher />
@@ -123,7 +115,7 @@ export function Dashboard() {
         <Link href="/" className="btn btn-sm bg-white hover:bg-[#e9ebef]">
           <ArrowSquareOut size={18} aria-hidden="true" /> View website
         </Link>
-        {mode === 'demo' && (
+        {isSample && (
           <button
             type="button"
             className="btn btn-sm bg-white hover:bg-[#e9ebef]"
@@ -136,7 +128,7 @@ export function Dashboard() {
             Reset sample data
           </button>
         )}
-        <button type="button" className="btn btn-sm bg-white hover:bg-[#e9ebef]" onClick={signOut}>
+        <button type="button" className="btn btn-sm bg-white hover:bg-[#e9ebef]" onClick={() => okToLeave() && signOut()}>
           Sign out
         </button>
       </div>

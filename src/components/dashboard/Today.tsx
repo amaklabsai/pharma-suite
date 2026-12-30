@@ -1,12 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { CaretRight, CheckCircle } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
-import { Status, useToast, type Tone } from '@/components/ui';
+import { Status, type Tone } from '@/components/ui';
 import { WeekStrip } from '@/components/WeekStrip';
 import { countLabel, formatDateIN, formatDateTimeIST, getAuditStatus, hasTier, isExpired, validateMedicineItem } from '@/lib/compliance';
+import { contactGaps, deliveryGaps, type Gap } from '@/lib/disclosures';
 import { RULE_CHANGES, freshnessText, localDate } from '@/lib/labels';
+import { ConfirmStock } from './ConfirmStock';
 import { SectionTitle, type SectionKey } from './Dashboard';
 
 interface Todo {
@@ -20,8 +22,8 @@ const daysUntil = (ymd: string) => Math.ceil((new Date(`${ymd}T23:59:59`).getTim
 
 export function Today() {
   const app = useApp();
-  const { storeProfile: s, pharmacistProfile: p, medicines, inquiries, rxOrders, auditLogs, packageTier, refreshStockTimestamp } = app;
-  const toast = useToast();
+  const { storeProfile: s, pharmacistProfile: p, medicines, inquiries, rxOrders, auditLogs, packageTier, missing } = app;
+  const [confirming, setConfirming] = useState(false);
   const fresh = freshnessText(s.stockLastUpdatedAt);
 
   const todos: Todo[] = [];
@@ -37,23 +39,33 @@ export function Today() {
     add(complaints > 0, 'bad', `Confirm ${countLabel(complaints, 'complaint')}`, 'The law gives you 48 hours', 'inquiries');
     add(fresh48.length - complaints > 0, 'blue', `Answer ${countLabel(fresh48.length - complaints, 'question')}`, 'Customers are waiting for a reply', 'inquiries');
   }
-  add(fresh.status !== 'fresh', fresh.status === 'overdue' ? 'bad' : 'warn', 'Update the stock list', fresh.next, 'stock');
+  const gaps = (to: Gap['to']) => missing.filter((g) => g.to === to).map((g) => g.label);
+  const lacking = (to: Gap['to']) => `Missing: ${gaps(to).join(', ')}`;
+  add(gaps('store').length > 0, 'bad', 'Complete the store and licence details', lacking('store'), 'store');
+  add(gaps('pharmacist').length > 0, 'bad', 'Complete the pharmacist’s details', lacking('pharmacist'), 'pharmacist');
+  add(medicines.length === 0, 'bad', 'Add your stock list', 'Import it from billing software or add medicines one at a time', 'stock');
+  add(medicines.length > 0 && !s.stockLastUpdatedAt, 'bad', 'Confirm the stock list', 'Customers see “Not confirmed yet” until someone checks it', 'stock');
+
+  const contact = contactGaps(s);
+  add(hasTier(packageTier, 'growth') && contact.length > 0, 'warn', 'Name a person for complaints', `Customer questions stay closed until then. Missing: ${contact.join(', ')}`, 'store');
+  const delivery = deliveryGaps(s, p);
+  add(
+    hasTier(packageTier, 'pro') && delivery.length > 0,
+    'warn',
+    'Add what home delivery needs',
+    `Delivery stays closed until then. Missing: ${delivery.join(', ')}`,
+    delivery[0] === 'registered pharmacist' ? 'pharmacist' : 'store'
+  );
+
+  const edited = s.stockLastUpdatedAt ? medicines.filter((m) => m.updatedAt > s.stockLastUpdatedAt).length : 0;
+  add(edited > 0, 'warn', 'Confirm the changes to your stock', `${countLabel(edited, 'medicine')} changed since the last check`, 'stock');
+  add(Boolean(s.stockLastUpdatedAt) && fresh.status !== 'fresh', fresh.status === 'overdue' ? 'bad' : 'warn', 'Update the stock list', fresh.next, 'stock');
 
   const expired = medicines.filter((m) => isExpired(m)).length;
   const broken = medicines.filter((m) => !isExpired(m) && validateMedicineItem(m).some((i) => i.severity === 'error')).length;
   add(expired > 0, 'bad', `Remove ${countLabel(expired, 'expired medicine')}`, 'Already hidden from customers', 'stock');
   add(broken > 0, 'bad', `Fix ${countLabel(broken, 'medicine that breaks a rule', 'medicines that break a rule')}`, 'Price, wording or a banned combination', 'stock');
 
-  const missingLicence = [
-    !s.form20Number && 'Form 20 number',
-    !s.form21Number && 'Form 21 number',
-    !s.licenceHolderName && 'licence holder',
-    !s.premisesAddress && 'address',
-    (s.entityType === 'pvt_ltd' || s.entityType === 'ltd') && !s.cinNumber && 'CIN',
-  ].filter(Boolean);
-  add(missingLicence.length > 0, 'bad', 'Complete the licence details', `Missing: ${missingLicence.join(', ')}`, 'store');
-  add(!p.fullName || !p.registrationNumber, 'bad', 'Add the registered pharmacist', 'Name and registration number must be public', 'pharmacist');
-  add(!p.photoUrl, 'warn', 'Add the pharmacist’s photo', 'The directive asks for a plain identification photo', 'pharmacist');
   const validFor = p.registrationValidUpto ? daysUntil(p.registrationValidUpto) : Infinity;
   add(
     validFor < 60,
@@ -104,18 +116,16 @@ export function Today() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="leading-snug">
               <span className="block font-semibold">Stock list: {fresh.updated.toLowerCase()}</span>
-              <span className="text-muted">{fresh.next}</span>
+              <span className="text-muted">
+                {fresh.next}
+                {s.stockConfirmedBy && `. Last checked by ${s.stockConfirmedBy}`}
+              </span>
             </p>
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={() => {
-                refreshStockTimestamp();
-                toast('Stock list marked as checked today');
-              }}
-            >
-              I checked it today
-            </button>
+            {medicines.length > 0 && (
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => setConfirming(true)}>
+                Confirm the list
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -155,6 +165,7 @@ export function Today() {
           </section>
         )}
       </div>
+      <ConfirmStock open={confirming} onClose={() => setConfirming(false)} />
     </>
   );
 }

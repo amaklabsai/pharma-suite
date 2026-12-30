@@ -6,7 +6,7 @@ import { useApp } from '@/components/AppProvider';
 import { Check, Empty, Field, Status, cx } from '@/components/ui';
 import { WeekStrip } from '@/components/WeekStrip';
 import { countLabel, formatDateTimeIST, formatINR, isPublicItem } from '@/lib/compliance';
-import { CATEGORY_LABEL, SCHEDULE_LABEL, STOCK_LABEL, freshnessText, needsPrescription } from '@/lib/labels';
+import { CATEGORY_LABEL, SCHEDULE_LABEL, STOCK_LABEL, callOrVisit, freshnessText, needsPrescription } from '@/lib/labels';
 import type { MedicineCategory, MedicineItem, ScheduleClass } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
 import { MedicineSheet } from './MedicineSheet';
@@ -40,7 +40,7 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
       (m) =>
         (category === 'all' || m.category === category) &&
         (schedule === 'all' || m.scheduleClass === schedule) &&
-        (origin === 'all' || (origin === 'imported') === m.isImported) &&
+        (origin === 'all' || (origin === 'imported' ? m.isImported : m.countryOfOrigin.toLowerCase() === 'india')) &&
         (!inStockOnly || m.stockStatus !== 'out_of_stock') &&
         (!query || `${m.brandName} ${m.genericName} ${m.manufacturer} ${m.skuCode} ${m.countryOfOrigin}`.toLowerCase().includes(query))
     );
@@ -72,7 +72,9 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
           <div>
             <h1 className="display">Find a medicine</h1>
             <p className="mt-4 text-lg text-muted [overflow-wrap:anywhere]">
-              {s.storeName}, {s.licenceTitle.toLowerCase()} in {s.revenueDistrict}
+              {s.storeName}
+              {s.licenceTitle && `, ${s.licenceTitle.toLowerCase()}`}
+              {s.revenueDistrict && ` in ${s.revenueDistrict}`}
             </p>
             <form
               role="search"
@@ -108,7 +110,8 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
                     Stock list: {fresh.updated.toLowerCase()}
                   </Status>
                   <span className="block text-[0.9375rem] text-muted">
-                    {formatDateTimeIST(s.stockLastUpdatedAt)}. {fresh.next}.
+                    {s.stockLastUpdatedAt && `${formatDateTimeIST(s.stockLastUpdatedAt)}. `}
+                    {fresh.next}.
                   </span>
                 </>
               )}
@@ -205,7 +208,7 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
           </div>
         ) : listed.length === 0 ? (
           <div className="mt-8">
-            <Empty title="The stock list is empty right now">Call the pharmacy on {s.phone} to ask about a medicine.</Empty>
+            <Empty title="The stock list is empty right now">To ask about a medicine, {callOrVisit(s.phone)}.</Empty>
           </div>
         ) : (
           <>
@@ -227,7 +230,7 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
                     </button>
                   }
                 >
-                  Check the spelling or search by the salt name on the strip. You can also call {s.phone}.
+                  Check the spelling or search by the salt name on the strip. You can also {callOrVisit(s.phone)}.
                 </Empty>
               </div>
             ) : (
@@ -296,8 +299,12 @@ export function MedicineRow({ medicine: m, trade, onOpen }: { medicine: Medicine
           {m.sellingPrice > 0 && m.sellingPrice < m.mrp && (
             <span className="block text-[0.9375rem] text-muted">
               MRP {formatINR(m.mrp)}
-              <br />
-              30-day low {formatINR(m.priorPrice30d)}
+              {m.priorPrice30d > 0 && (
+                <>
+                  <br />
+                  30-day low {formatINR(m.priorPrice30d)}
+                </>
+              )}
             </span>
           )}
         </span>

@@ -1,68 +1,58 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useApp } from '@/components/AppProvider';
-import { Field, Note } from '@/components/ui';
-import { createBrowserSupabaseClient } from '@/lib/supabase/client';
-import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { StoreLink as Link } from '@/components/StoreLink';
+import { Field, Note, focusFirstError } from '@/components/ui';
+import { pharmacistActor } from '@/lib/disclosures';
 
+/** Stands in for real sign-in, which needs the database. It records who is working but keeps nobody out. */
 export function SignIn() {
-  const { storeProfile, pharmacistProfile, setAdminDemoSession } = useApp();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { isSample, storeProfile, pharmacistProfile, signIn } = useApp();
+  const [name, setName] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const live = isSupabaseConfigured();
 
-  const signIn = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const supabase = createBrowserSupabaseClient();
-    if (!supabase) return;
-    setError('');
-    setBusy(true);
-    const { data, error: failed } = await supabase.auth.signInWithPassword({ email, password }).catch(() => ({
-      data: { user: null },
-      error: { message: 'We could not reach the server. Check your connection and try again.' },
-    }));
-    setBusy(false);
-    if (failed) return setError(failed.message);
-    setAdminDemoSession(true, data.user?.email ?? email);
+    if (name.trim().length < 2) {
+      setError('Enter your name.');
+      return focusFirstError();
+    }
+    signIn(name.trim());
   };
 
   return (
     <section className="wrap max-w-md! py-16 sm:py-28">
       <h1 className="title">{storeProfile.storeName} dashboard</h1>
-      {live ? (
-        <form onSubmit={signIn} className="mt-7 space-y-5">
-          <Field label="Email">
-            {(p) => <input {...p} type="email" required autoComplete="username" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />}
-          </Field>
-          <Field label="Password">
-            {(p) => (
-              <input {...p} type="password" required autoComplete="current-password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
-            )}
-          </Field>
-          {error && (
-            <Note tone="bad" role="alert">
-              {error}
-            </Note>
-          )}
-          <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
-      ) : (
+      {isSample ? (
         <>
-          <p className="mt-3 text-lg text-muted">This is a demo with sample data. Anything you change stays in this browser.</p>
-          <button
-            type="button"
-            className="btn btn-primary mt-7 w-full"
-            onClick={() => setAdminDemoSession(true, `${pharmacistProfile.fullName} (${pharmacistProfile.registrationNumber})`)}
-          >
-            Open the demo dashboard
+          <p className="mt-3 text-lg text-muted">This pharmacy is made up. Anything you change stays in this browser.</p>
+          <button type="button" className="btn btn-primary mt-7 w-full" onClick={() => signIn(pharmacistActor(pharmacistProfile) ?? 'Sample staff')}>
+            Open the sample dashboard
           </button>
         </>
+      ) : (
+        <form noValidate onSubmit={submit} className="mt-7 space-y-5">
+          <Field label="Your name" error={error} hint="Shown in Activity next to the changes you make.">
+            {(p) => (
+              <input
+                {...p}
+                className="input"
+                autoComplete="name"
+                maxLength={120}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError('');
+                }}
+              />
+            )}
+          </Field>
+          <Note tone="warn">There is no password yet, and everything stays in this browser. Don’t enter real customer details.</Note>
+          <button type="submit" className="btn btn-primary w-full">
+            Open the dashboard
+          </button>
+        </form>
       )}
       <Link href="/" className="btn btn-text mt-3 w-full">
         Back to the website

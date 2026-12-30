@@ -21,7 +21,7 @@ import {
  * Columns that are nullable in supabase/migrations arrive as `null` here, exactly as the
  * Supabase client would return them, even though the TS types say `string`.
  */
-type Fixture = Omit<AppStateSnapshot, 'mode' | 'packageTier'>;
+type Fixture = Omit<AppStateSnapshot, 'packageTier'>;
 
 const NULL = null as unknown as string;
 

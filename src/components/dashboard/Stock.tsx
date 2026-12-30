@@ -8,6 +8,7 @@ import { countLabel, formatDateIN, formatINR, isExpired, validateMedicineItem } 
 import { STOCK_LABEL, freshnessText, isCounterOnly, issueText, needsPrescription } from '@/lib/labels';
 import type { MedicineItem, StockStatus } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
+import { ConfirmStock } from './ConfirmStock';
 import { SectionTitle } from './Dashboard';
 import { MedicineForm } from './MedicineForm';
 import { StockImport } from './StockImport';
@@ -29,12 +30,13 @@ const SHOW: Record<Show, { label: string; match: (m: MedicineItem) => boolean }>
 };
 
 export function Stock() {
-  const { storeProfile, medicines, upsertMedicine, refreshStockTimestamp } = useApp();
+  const { storeProfile, medicines, upsertMedicine } = useApp();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<Show>('all');
   const [editing, setEditing] = useState<MedicineItem | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const query = useDeferredValue(search.trim().toLowerCase());
   const fresh = freshnessText(storeProfile.stockLastUpdatedAt);
 
@@ -63,16 +65,11 @@ export function Stock() {
         }
       >
         {fresh.updated}. {fresh.next}.{' '}
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            refreshStockTimestamp();
-            toast('Stock list marked as checked today');
-          }}
-        >
-          I checked it today
-        </button>
+        {medicines.length > 0 && (
+          <button type="button" className="link" onClick={() => setConfirming(true)}>
+            Confirm the list
+          </button>
+        )}
       </SectionTitle>
 
       <div className="mt-7 flex flex-wrap gap-3">
@@ -141,7 +138,7 @@ export function Stock() {
                     )}
                   </div>
                   <p className="text-right leading-snug md:text-left">
-                    <span className="block font-medium">{formatINR(m.sellingPrice)}</span>
+                    <span className="block font-medium">{m.sellingPrice > 0 ? formatINR(m.sellingPrice) : 'No price'}</span>
                     {m.sellingPrice < m.mrp && <span className="block text-[0.9375rem] text-muted">MRP {formatINR(m.mrp)}</span>}
                   </p>
                   <p className="text-[0.9375rem] leading-snug max-md:order-4 max-md:hidden">
@@ -182,6 +179,7 @@ export function Stock() {
       <WordingCheck />
 
       <MedicineForm key={editing === 'new' ? 'new' : editing?.id} item={editing} onClose={() => setEditing(null)} />
+      <ConfirmStock open={confirming} onClose={() => setConfirming(false)} />
       <StockImport open={importing} onClose={() => setImporting(false)} />
     </>
   );

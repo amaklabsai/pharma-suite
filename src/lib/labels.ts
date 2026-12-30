@@ -47,7 +47,11 @@ export const isCounterOnly = (m: MedicineItem) =>
 
 /** Why a medicine can't be delivered, in words a customer can act on. Null when it can. */
 export function deliveryBlock(m: MedicineItem): string | null {
-  if (isDoorstepEligible(m).eligible) return m.sellingPrice > 0 ? null : 'Call us for the price first.';
+  if (isDoorstepEligible(m).eligible) {
+    if (!(m.sellingPrice > 0)) return 'Ask us for the price first.';
+    // The cost of sending it back must be shown before an order.
+    return m.returnShippingCost === null ? 'We can’t take online orders for this one yet.' : null;
+  }
   if (m.isBannedFdc) return 'This combination is banned in India and cannot be sold.';
   if (isExpired(m)) return 'This stock is past its best-before date.';
   if (isCounterOnly(m)) return 'The law allows this only at the counter. Bring your prescription to the pharmacy.';
@@ -55,6 +59,7 @@ export function deliveryBlock(m: MedicineItem): string | null {
 }
 
 export function freshnessText(iso: string): { status: 'fresh' | 'due_soon' | 'overdue'; daysAgo: number; updated: string; next: string } {
+  if (!iso) return { status: 'overdue', daysAgo: 7, updated: 'Not confirmed yet', next: 'Nobody has checked it against the shelf' };
   const f = getStockFreshness(iso);
   const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
   return {
@@ -74,6 +79,9 @@ export const localDate = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const telHref = (phone: string) => `tel:${phone.split(/[/(]/)[0].replace(/[^+\d]/g, '')}`;
+
+/** Ends a sentence like "You can also …" whether or not there is a phone number. */
+export const callOrVisit = (phone: string) => (phone ? `call ${phone}` : 'ask at the counter');
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 export const isPhone = (v: string) => /^[+\d\s-]{8,16}$/.test(v.trim()) && v.replace(/\D/g, '').length >= 10;

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { InquiryForm } from '@/components/public/InquiryForm';
 
-export const metadata: Metadata = { title: 'Ask a question | Kashi Medicos' };
+export const metadata: Metadata = { title: 'Ask a question' };
 
 export default async function InquiryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { about, topic } = await searchParams;

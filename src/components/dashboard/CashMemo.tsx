@@ -1,10 +1,11 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { ArrowLeft, EnvelopeSimple, Printer } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { formatDateIN, formatINR } from '@/lib/compliance';
+import { NOT_PROVIDED, fullAddress } from '@/lib/disclosures';
 import type { RxOrderRecord } from '@/lib/types';
 
 const financialYear = (iso: string) => {
@@ -41,10 +42,24 @@ export function CashMemo({ orderId }: { orderId: string }) {
 
   const lines = o.items.map((i) => {
     const m = medicines.find((x) => x.id === i.medicineId);
-    const rate = m?.gstRate ?? 5;
+    const rate = m?.gstRate ?? null;
     const amount = i.unitPrice * i.quantity;
-    return { ...i, hsn: m?.hsnCode || '3004', rate, amount, tax: amount - amount / (1 + rate / 100) };
+    return { ...i, hsn: m?.hsnCode ?? '', rate, amount, tax: amount - amount / (1 + (rate ?? 0) / 100) };
   });
+  const untaxed = lines.filter((l) => l.rate === null);
+  if (untaxed.length > 0) {
+    return (
+      <section className="wrap max-w-md! py-24">
+        <h1 className="title">Add the GST rate first</h1>
+        <p className="mt-3 text-muted">
+          The bill would show the wrong tax without it. Set the rate for {untaxed.map((l) => l.brandName).join(', ')} in Stock.
+        </p>
+        <Link href="/dashboard#stock" className="btn btn-primary mt-6">
+          Go to stock
+        </Link>
+      </section>
+    );
+  }
   // Round each half once and take the base from the total, so the column always adds up.
   const halfTax = Math.round((lines.reduce((n, l) => n + l.tax, 0) / 2) * 100) / 100;
   const number = memoNumber(o, rxOrders);
@@ -74,11 +89,11 @@ export function CashMemo({ orderId }: { orderId: string }) {
           <div className="max-w-md">
             <h1 className="title">{s.storeName}</h1>
             <p className="mt-1 text-muted">
-              {s.premisesAddress}, {s.revenueDistrict}, {s.stateName} {s.pincode}
+              {fullAddress(s) || `Address: ${NOT_PROVIDED}`}
               <br />
-              {s.phone}, {s.email}
+              {[s.phone, s.email].filter(Boolean).join(', ')}
               <br />
-              Licences {s.form20Number}, {s.form21Number}
+              Licences: {[s.form20Number, s.form21Number].filter(Boolean).join(', ') || NOT_PROVIDED}
               {s.gstin && (
                 <>
                   <br />
@@ -135,7 +150,7 @@ export function CashMemo({ orderId }: { orderId: string }) {
                       {l.bestBeforeDate && `, best before ${formatDateIN(l.bestBeforeDate)}`}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">{l.hsn}</td>
+                  <td className="px-3 py-2.5">{l.hsn || '–'}</td>
                   <td className="px-3 py-2.5 text-right">{l.quantity}</td>
                   <td className="px-3 py-2.5 text-right">{formatINR(l.unitMrp)}</td>
                   <td className="px-3 py-2.5 text-right">{formatINR(l.unitPrice)}</td>

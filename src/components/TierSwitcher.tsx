@@ -5,13 +5,12 @@ import { useApp } from './AppProvider';
 import { Segmented } from './ui';
 import type { PackageTier } from '@/lib/types';
 
-/** Demo only: previews the three packages during a client walkthrough. */
+/** Previews the three packages until billing decides which one a pharmacy has. */
 export function TierSwitcher({ className }: { className?: string }) {
-  const { mode, packageTier, setPackageTier } = useApp();
-  if (mode !== 'demo') return null;
+  const { packageTier, setPackageTier } = useApp();
   return (
     <div className={className}>
-      <p className="mb-2 text-[0.9375rem] text-muted">Demo: preview a package</p>
+      <p className="mb-2 text-[0.9375rem] text-muted">Preview a package</p>
       <Segmented<PackageTier>
         label="Package preview"
         value={packageTier}

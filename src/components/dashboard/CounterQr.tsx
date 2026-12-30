@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { Printer } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { QrCode } from '@/components/QrCode';

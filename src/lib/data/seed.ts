@@ -42,6 +42,7 @@ export const SEED_STORE_PROFILE: StoreProfile = {
   operatingHours: 'Mon–Sun: 08:00 AM – 10:30 PM IST',
   hospitalPtrPtcMode: false,
   stockLastUpdatedAt: daysAgoISO(2),
+  stockConfirmedBy: 'Meenakshi Tripathi',
   siteUrl: 'https://kashimedicos.example.in',
   grievanceOfficerName: 'Alok Kumar Verma',
   grievanceOfficerDesignation: 'Store Compliance & Grievance Officer',

@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { PharmacistPhoto } from '@/components/PharmacistPhoto';
-import { Check, Field, FieldError, focusFirstError, useToast } from '@/components/ui';
+import { Check, Field, FieldError, useToast } from '@/components/ui';
 import { readUpload } from '@/lib/read-upload';
 import type { PharmacistProfile } from '@/lib/types';
 import { SectionTitle } from './Dashboard';
@@ -26,15 +26,8 @@ export function PharmacistForm() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const next: Record<string, string> = {};
-    if (!p.fullName.trim()) next.fullName = 'Enter the name on the registration.';
-    if (!p.registrationNumber.trim()) next.registrationNumber = 'Enter the registration number.';
-    if (!p.councilName.trim()) next.councilName = 'Enter the State Pharmacy Council.';
-    if (!p.registrationValidUpto) next.registrationValidUpto = 'Enter the date.';
-    setErrors(next);
-    if (Object.keys(next).length > 0) return focusFirstError();
     updatePharmacistProfile(p);
-    toast('Saved. Customers see the new details now.');
+    toast('Saved');
   };
 
   const text = (key: TextKey, label: string, type = 'text') => (
@@ -45,7 +38,7 @@ export function PharmacistForm() {
 
   return (
     <form noValidate onSubmit={submit} data-dirty={dirty}>
-      <SectionTitle title="Pharmacist">Shown to every customer, as the state directive requires.</SectionTitle>
+      <SectionTitle title="Pharmacist">Shown to every customer. Copy it from the registration certificate, and leave blank anything you don’t have yet.</SectionTitle>
 
       <div className="mt-8 flex flex-wrap items-end gap-6">
         <PharmacistPhoto name={p.fullName} photoUrl={p.photoUrl} className="w-36" />

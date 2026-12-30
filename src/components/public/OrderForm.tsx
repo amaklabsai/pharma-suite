@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { MagnifyingGlass, Minus, Plus, Printer, UploadSimple } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { TierGate } from '@/components/TierGate';
 import { Check, Facts, Field, FieldError, Note, Status, focusFirstError } from '@/components/ui';
-import { STATUTORY_HELPLINES, countLabel, formatDateIN, formatINR, hasTier, isPublicItem, validateRxAgeDays } from '@/lib/compliance';
+import { STATUTORY_HELPLINES, countLabel, formatDateIN, formatINR, isPublicItem, validateRxAgeDays } from '@/lib/compliance';
 import { deliveryBlock, isEmail, isPhone, localDate, needsPrescription } from '@/lib/labels';
 import { readUpload } from '@/lib/read-upload';
 import type { MedicineItem, RxOrderRecord, SubmittedFor } from '@/lib/types';
@@ -20,7 +20,7 @@ interface CartLine {
 const maxQuantity = (m: MedicineItem) => (m.quantityAvailable > 0 ? Math.min(m.quantityAvailable, 50) : 10);
 
 export function OrderForm({ addId }: { addId: string | null }) {
-  const { hydrated, dataVersion, packageTier, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
+  const { hydrated, dataVersion, delivers, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
   const [cart, setCart] = useState<{ id: string; quantity: number }[]>([]);
   const [form, setForm] = useState({
     submittedFor: 'self' as SubmittedFor,
@@ -65,7 +65,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
     [cart, medicines]
   );
 
-  if (hydrated && !hasTier(packageTier, 'pro')) {
+  if (hydrated && !delivers && !placed) {
     return (
       <TierGate tier="pro" title="Home delivery">
         {null}
@@ -76,7 +76,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
   const needsRx = lines.some((l) => needsPrescription(l.medicine.scheduleClass));
   const total = lines.reduce((sum, l) => sum + l.medicine.sellingPrice * l.quantity, 0);
   const totalMrp = lines.reduce((sum, l) => sum + l.medicine.mrp * l.quantity, 0);
-  const returnCost = Math.max(0, ...lines.map((l) => l.medicine.returnShippingCost));
+  const returnCost = Math.max(0, ...lines.map((l) => l.medicine.returnShippingCost ?? 0));
   const rxAge = form.rxType && form.rxIssueDate ? validateRxAgeDays(form.rxIssueDate, form.rxType) : null;
   const outside = form.district === 'other';
 
@@ -184,7 +184,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
           ]}
         />
         <p className="mt-4 text-muted">
-          To cancel or withdraw your consent, call {s.phone} or email{' '}
+          To cancel or withdraw your consent, call {s.phone || s.grievanceOfficerPhone} or email{' '}
           <a className="link" href={`mailto:${s.grievanceOfficerEmail}`}>
             {s.grievanceOfficerEmail}
           </a>{' '}
@@ -229,7 +229,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
                     <div className="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
                       <p className="font-semibold">{m.brandName}</p>
                       <p className="leading-snug text-muted">
-                        {m.netQuantityLmpc || m.packSize}. Made in {m.countryOfOrigin}.
+                        {m.netQuantityLmpc || m.packSize}.{m.countryOfOrigin && ` Made in ${m.countryOfOrigin}.`}
                         {m.bestBeforeDate && ` Best before ${formatDateIN(m.bestBeforeDate)}.`}
                       </p>
                     </div>
@@ -261,7 +261,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
                         {m.sellingPrice < m.mrp && <span className="block text-[0.9375rem] text-muted">MRP {formatINR(m.mrp * quantity)}</span>}
                       </p>
                     </div>
-                    {m.sellingPrice < m.mrp && (
+                    {m.sellingPrice < m.mrp && m.priorPrice30d > 0 && (
                       <p className="-mt-2 basis-full text-[0.9375rem] text-muted">Lowest price in the last 30 days: {formatINR(m.priorPrice30d)} each</p>
                     )}
                   </li>

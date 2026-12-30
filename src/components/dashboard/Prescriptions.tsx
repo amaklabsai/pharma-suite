@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { CaretRight, Printer } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { Sheet } from '@/components/Sheet';
 import { Check, Empty, Facts, Field, Note, Segmented, Status, useToast } from '@/components/ui';
 import { countLabel, formatDateIN, formatDateTimeIST, formatINR } from '@/lib/compliance';
+import { pharmacistActor } from '@/lib/disclosures';
 import { ORDER_LABEL, SCHEDULE_LABEL, isCounterOnly, needsPrescription, telHref } from '@/lib/labels';
 import type { MedicineItem, Rule65Checklist, RxOrderRecord } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
@@ -115,7 +116,9 @@ export function Prescriptions() {
 }
 
 function OrderSheet({ order: o, onClose }: { order: RxOrderRecord | null; onClose: () => void }) {
-  const { medicines, storeProfile, reviewRxOrder } = useApp();
+  const { medicines, storeProfile, pharmacistProfile, reviewRxOrder } = useApp();
+  const pharmacist = pharmacistActor(pharmacistProfile);
+  const [signed, setSigned] = useState(false);
   const toast = useToast();
   const [checks, setChecks] = useState<Rule65Checklist>({
     prescriberIdentityVerified: false,
@@ -135,7 +138,7 @@ function OrderSheet({ order: o, onClose }: { order: RxOrderRecord | null; onClos
   const rx = needsRx(o);
   const problems = orderProblems(o, medicines, storeProfile.revenueDistrict);
   const list = rx ? CHECKS : CHECKS.filter((c) => c.key === 'patientIdentityVerified' || c.key === 'notExcludedSchedule');
-  const ready = problems.length === 0 && list.every((c) => checks[c.key]);
+  const ready = problems.length === 0 && pharmacist !== null && signed && list.every((c) => checks[c.key]);
 
   const reject = () => {
     if (reason.trim().length < 5) return setReasonError('Say why, so the customer can fix it.');
@@ -144,7 +147,8 @@ function OrderSheet({ order: o, onClose }: { order: RxOrderRecord | null; onClos
     onClose();
   };
   const approve = () => {
-    reviewRxOrder(o.id, 'approved', rx ? checks : { ...checks, prescriberIdentityVerified: true, rxDateWithinLimit: true, dosageAndQtyLegible: true, noSubstitutionLocked: true });
+    // Checks that don't apply stay unticked in the record.
+    reviewRxOrder(o.id, 'approved', checks);
     toast(`${o.orderCode} approved`);
     onClose();
   };
@@ -290,6 +294,15 @@ function OrderSheet({ order: o, onClose }: { order: RxOrderRecord | null; onClos
                 {c.label}
               </Check>
             ))}
+            {pharmacist ? (
+              <Check checked={signed} onChange={setSigned}>
+                I am {pharmacist}, and I checked this order myself
+              </Check>
+            ) : (
+              <Note tone="warn" className="mt-2">
+                Add the pharmacist’s name and registration number first. Only a registered pharmacist can approve an order.
+              </Note>
+            )}
           </div>
         </section>
       )}

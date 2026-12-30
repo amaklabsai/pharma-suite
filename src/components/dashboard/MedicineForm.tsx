@@ -8,21 +8,22 @@ import { validateMedicineItem } from '@/lib/compliance';
 import { CATEGORY_LABEL, SCHEDULE_LABEL, STOCK_LABEL, issueText } from '@/lib/labels';
 import type { MedicineCategory, MedicineItem, ScheduleClass, StockStatus } from '@/lib/types';
 
+// Nothing is chosen in advance: a wrong schedule or stock status is worse than an empty box.
 const blank = (): MedicineItem => ({
   id: `med-${Date.now()}`,
   skuCode: '',
   brandName: '',
   genericName: '',
   manufacturer: '',
-  dosageForm: 'Tablet',
+  dosageForm: '',
   strength: '',
   packSize: '',
-  category: 'Prescription',
-  scheduleClass: 'H',
+  category: '' as MedicineCategory,
+  scheduleClass: '' as ScheduleClass,
   isBannedFdc: false,
   isAlcoholGt12PctGt30ml: false,
   isPregabalin: false,
-  stockStatus: 'in_stock',
+  stockStatus: '' as StockStatus,
   quantityAvailable: 0,
   mrp: 0,
   priorPrice30d: 0,
@@ -30,22 +31,22 @@ const blank = (): MedicineItem => ({
   ptr: 0,
   ptc: 0,
   dpcoCeilingPrice: null,
-  gstRate: 5,
-  hsnCode: '3004',
+  gstRate: null,
+  hsnCode: '',
   netQuantityLmpc: '',
   unitSalePrice: '',
-  countryOfOrigin: 'India',
+  countryOfOrigin: '',
   isImported: false,
   importerDetails: '',
   bestBeforeDate: '',
-  returnShippingCost: 0,
+  returnShippingCost: null,
   description: '',
   warningNote: '',
   updatedAt: '',
 });
 
 type TextKey = { [K in keyof MedicineItem]: MedicineItem[K] extends string ? K : never }[keyof MedicineItem];
-type NumberKey = 'quantityAvailable' | 'mrp' | 'priorPrice30d' | 'sellingPrice' | 'ptr' | 'ptc' | 'returnShippingCost';
+type NumberKey = 'quantityAvailable' | 'mrp' | 'priorPrice30d' | 'sellingPrice' | 'ptr' | 'ptc';
 
 export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | null; onClose: () => void }) {
   const { medicines, upsertMedicine, deleteMedicine } = useApp();
@@ -75,6 +76,9 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
     if (!m.manufacturer.trim()) next.manufacturer = 'Enter the company name.';
     if (!m.skuCode.trim()) next.skuCode = 'Enter a code.';
     else if (medicines.some((x) => x.id !== m.id && x.skuCode.toLowerCase() === m.skuCode.trim().toLowerCase())) next.skuCode = 'Another medicine already uses this code.';
+    if (!m.category) next.category = 'Choose the type.';
+    if (!m.scheduleClass) next.scheduleClass = 'Choose the rule. The schedule is printed on the pack.';
+    if (!m.stockStatus) next.stockStatus = 'Choose the status.';
     if (!m.packSize.trim()) next.packSize = 'Enter the pack, for example Strip of 10 Tablets.';
     if (!(m.mrp > 0)) next.mrp = 'Enter the MRP printed on the pack.';
     if (!(m.sellingPrice > 0)) next.sellingPrice = 'Enter your price.';
@@ -101,7 +105,7 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
   );
   const number = (key: NumberKey, label: string, hint?: string) => (
     <Field label={label} hint={hint} error={errors[key]}>
-      {(p) => <NumberInput {...p} value={m[key]} onChange={(v) => update({ [key]: v ?? 0 })} />}
+      {(p) => <NumberInput {...p} value={m[key] || null} onChange={(v) => update({ [key]: v ?? 0 })} />}
     </Field>
   );
 
@@ -149,12 +153,15 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
           {text('genericName', 'Salt or generic name', { wide: true })}
           {text('manufacturer', 'Company', { wide: true })}
           {text('skuCode', 'Your code', { max: 40 })}
-          {text('dosageForm', 'Form')}
+          {text('dosageForm', 'Form', { optional: true, hint: 'For example Tablet or Syrup' })}
           {text('strength', 'Strength', { optional: true })}
           {text('packSize', 'Pack')}
-          <Field label="Type">
+          <Field label="Type" error={errors.category}>
             {(p) => (
               <select {...p} className="input" value={m.category} onChange={(e) => update({ category: e.target.value as MedicineCategory })}>
+                <option value="" disabled>
+                  Choose
+                </option>
                 {(Object.keys(CATEGORY_LABEL) as MedicineCategory[]).map((k) => (
                   <option key={k} value={k}>
                     {CATEGORY_LABEL[k]}
@@ -163,9 +170,12 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
               </select>
             )}
           </Field>
-          <Field label="Sale rule">
+          <Field label="Sale rule" error={errors.scheduleClass}>
             {(p) => (
               <select {...p} className="input" value={m.scheduleClass} onChange={(e) => update({ scheduleClass: e.target.value as ScheduleClass })}>
+                <option value="" disabled>
+                  Choose
+                </option>
                 {(Object.keys(SCHEDULE_LABEL) as ScheduleClass[]).map((k) => (
                   <option key={k} value={k}>
                     {SCHEDULE_LABEL[k]}
@@ -188,9 +198,12 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
         </Group>
 
         <Group title="Stock">
-          <Field label="Status">
+          <Field label="Status" error={errors.stockStatus}>
             {(p) => (
               <select {...p} className="input" value={m.stockStatus} onChange={(e) => update({ stockStatus: e.target.value as StockStatus })}>
+                <option value="" disabled>
+                  Choose
+                </option>
                 {(Object.keys(STOCK_LABEL) as StockStatus[]).map((k) => (
                   <option key={k} value={k}>
                     {STOCK_LABEL[k].text}
@@ -212,16 +225,19 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
           </Field>
           {number('ptr', 'PTR', 'Price to the pharmacy')}
           {number('ptc', 'PTC', 'Price to the customer')}
-          <Field label="GST">
+          <Field label="GST" optional hint="Needed before you can print a cash memo">
             {(p) => (
-              <select {...p} className="input" value={m.gstRate} onChange={(e) => update({ gstRate: Number(e.target.value) })}>
+              <select {...p} className="input" value={m.gstRate ?? ''} onChange={(e) => update({ gstRate: e.target.value === '' ? null : Number(e.target.value) })}>
+                <option value="">Not set</option>
                 <option value={5}>5%</option>
                 <option value={0}>None (life-saving drug)</option>
               </select>
             )}
           </Field>
-          {text('hsnCode', 'HSN code', { max: 8 })}
-          {number('returnShippingCost', 'Cost to send it back')}
+          {text('hsnCode', 'HSN code', { optional: true, max: 8 })}
+          <Field label="Cost to send it back" optional hint="Enter 0 if it is free. Needed for home delivery.">
+            {(p) => <NumberInput {...p} value={m.returnShippingCost} onChange={(v) => update({ returnShippingCost: v })} />}
+          </Field>
         </Group>
 
         <Group title="Label details">
@@ -234,7 +250,7 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
                 className="input"
                 maxLength={80}
                 value={m.countryOfOrigin}
-                onChange={(e) => update({ countryOfOrigin: e.target.value, isImported: e.target.value.trim().toLowerCase() !== 'india' })}
+                onChange={(e) => update({ countryOfOrigin: e.target.value, isImported: !['', 'india'].includes(e.target.value.trim().toLowerCase()) })}
               />
             )}
           </Field>

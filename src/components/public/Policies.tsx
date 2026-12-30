@@ -1,16 +1,15 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { useApp } from '@/components/AppProvider';
 import { Facts } from '@/components/ui';
-import { STATUTORY_HELPLINES, formatDateIN, getAuditStatus, hasTier } from '@/lib/compliance';
+import { STATUTORY_HELPLINES, formatDateIN, getAuditStatus } from '@/lib/compliance';
+import { NOT_PROVIDED } from '@/lib/disclosures';
 import { telHref } from '@/lib/labels';
 
 export function Policies() {
-  const { hydrated, storeProfile: s, packageTier } = useApp();
-  const forms = hasTier(packageTier, 'growth');
-  const delivery = hasTier(packageTier, 'pro');
+  const { hydrated, storeProfile: s, answers: forms, delivers: delivery } = useApp();
   const audit = getAuditStatus(s.darkPatternAuditState, s.darkPatternAuditCompletedAt);
 
   return (
@@ -59,18 +58,22 @@ export function Policies() {
         <Facts
           className="border-y border-line"
           items={[
-            ['Contact', `${s.grievanceOfficerName}, ${s.grievanceOfficerDesignation}`],
+            ['Contact', [s.grievanceOfficerName, s.grievanceOfficerDesignation].filter(Boolean).join(', ') || NOT_PROVIDED],
             [
               'Phone',
-              <a key="p" className="link" href={telHref(s.grievanceOfficerPhone)}>
-                {s.grievanceOfficerPhone}
-              </a>,
+              s.grievanceOfficerPhone && (
+                <a key="p" className="link" href={telHref(s.grievanceOfficerPhone)}>
+                  {s.grievanceOfficerPhone}
+                </a>
+              ),
             ],
             [
               'Email',
-              <a key="e" className="link" href={`mailto:${s.grievanceOfficerEmail}`}>
-                {s.grievanceOfficerEmail}
-              </a>,
+              s.grievanceOfficerEmail && (
+                <a key="e" className="link" href={`mailto:${s.grievanceOfficerEmail}`}>
+                  {s.grievanceOfficerEmail}
+                </a>
+              ),
             ],
             [
               'National Consumer Helpline',

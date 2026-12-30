@@ -1,20 +1,20 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { useApp } from '@/components/AppProvider';
 import { Sheet } from '@/components/Sheet';
 import { Facts, Note, Status } from '@/components/ui';
-import { formatDateIN, formatINR, hasTier, validateMedicineItem } from '@/lib/compliance';
+import { formatDateIN, formatINR, validateMedicineItem } from '@/lib/compliance';
+import { NOT_PROVIDED } from '@/lib/disclosures';
 import { SCHEDULE_LABEL, STOCK_LABEL, deliveryBlock, needsPrescription, telHref } from '@/lib/labels';
 import type { MedicineItem } from '@/lib/types';
 
 export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem | null; onClose: () => void }) {
-  const { packageTier, storeProfile: s } = useApp();
+  const { answers, delivers, storeProfile: s } = useApp();
   if (!m) return <Sheet open={false} onClose={onClose} title="" children={null} />;
 
   const block = deliveryBlock(m);
-  const delivers = hasTier(packageTier, 'pro');
   // Wording that breaks the advertising rules is kept off the public page until staff fix it.
   const wordingOk = !validateMedicineItem(m).some((i) => i.severity === 'error');
   const discounted = m.sellingPrice > 0 && m.sellingPrice < m.mrp;
@@ -25,13 +25,13 @@ export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem
       onClose={onClose}
       title={m.brandName}
       footer={
-        <div className="flex flex-wrap gap-3">
+        (answers || s.phone) && <div className="flex flex-wrap gap-3">
           {delivers && !block && (
             <Link href={`/order?add=${encodeURIComponent(m.id)}`} className="btn btn-primary flex-1">
               Request delivery
             </Link>
           )}
-          {hasTier(packageTier, 'growth') && (
+          {answers && (
             <Link
               href={`/inquiry?about=${encodeURIComponent(m.brandName)}`}
               className={`btn flex-1 ${delivers && !block ? 'btn-soft' : 'btn-primary'}`}
@@ -39,7 +39,7 @@ export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem
               Ask about this
             </Link>
           )}
-          {!hasTier(packageTier, 'growth') && (
+          {!answers && s.phone && (
             <a href={telHref(s.phone)} className="btn btn-primary flex-1">
               Call {s.phone}
             </a>
@@ -53,7 +53,7 @@ export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem
           <p className="title font-semibold">{m.sellingPrice > 0 ? formatINR(m.sellingPrice) : 'Ask for the price'}</p>
           {discounted && (
             <p className="text-[0.9375rem] text-muted">
-              MRP {formatINR(m.mrp)}. Lowest price in the last 30 days: {formatINR(m.priorPrice30d)}
+              MRP {formatINR(m.mrp)}.{m.priorPrice30d > 0 && ` Lowest price in the last 30 days: ${formatINR(m.priorPrice30d)}`}
             </p>
           )}
         </div>
@@ -81,16 +81,16 @@ export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem
           ['Unit price', m.unitSalePrice.replace(/^Rs\s*/, '₹')],
           ['Strength', m.strength],
           ['Made by', m.manufacturer],
-          ['Country of origin', m.countryOfOrigin],
+          ['Country of origin', m.countryOfOrigin || NOT_PROVIDED],
           ['Imported by', m.importerDetails],
-          ['Best before', m.bestBeforeDate && formatDateIN(m.bestBeforeDate)],
+          ['Best before', m.bestBeforeDate ? formatDateIN(m.bestBeforeDate) : NOT_PROVIDED],
           ['MRP, all taxes included', m.mrp > 0 && formatINR(m.mrp)],
           ['Government ceiling price', m.dpcoCeilingPrice !== null && formatINR(m.dpcoCeilingPrice)],
           ['PTR (price to pharmacy)', s.hospitalPtrPtcMode && m.ptr > 0 && formatINR(m.ptr)],
           ['PTC (price to you)', s.hospitalPtrPtcMode && m.ptc > 0 && formatINR(m.ptc)],
-          ['GST', m.gstRate === 0 ? 'None (life-saving drug)' : `${m.gstRate}%, included`],
+          ['GST', m.gstRate === null ? '' : m.gstRate === 0 ? 'None (life-saving drug)' : `${m.gstRate}%, included`],
           ['HSN code', m.hsnCode],
-          ['Cost to send it back', delivers && !block && formatINR(m.returnShippingCost)],
+          ['Cost to send it back', delivers && !block && m.returnShippingCost !== null && formatINR(m.returnShippingCost)],
           ['Item code', m.skuCode],
         ]}
       />

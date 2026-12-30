@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { MapPin, Phone, Plus } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { PharmacistPhoto } from '@/components/PharmacistPhoto';
 import { Facts } from '@/components/ui';
-import { countLabel, formatDateIN, hasTier, isPublicItem, validateMedicineItem } from '@/lib/compliance';
-import { freshnessText, needsPrescription, telHref } from '@/lib/labels';
+import { countLabel, formatDateIN, isPublicItem, validateMedicineItem } from '@/lib/compliance';
+import { NOT_PROVIDED, fullAddress } from '@/lib/disclosures';
+import { callOrVisit, freshnessText, needsPrescription, telHref } from '@/lib/labels';
 import type { MedicineItem } from '@/lib/types';
 import { BlisterStrip } from './BlisterStrip';
 import { HeroSearch } from './HeroSearch';
@@ -15,12 +16,10 @@ import { MedicineRow } from './MedicineFinder';
 import { MedicineSheet } from './MedicineSheet';
 
 export function Landing() {
-  const { hydrated, storeProfile: s, pharmacistProfile: p, medicines, packageTier } = useApp();
+  const { hydrated, storeProfile: s, pharmacistProfile: p, medicines, answers, delivers } = useApp();
   const [selected, setSelected] = useState<MedicineItem | null>(null);
 
-  const delivers = hasTier(packageTier, 'pro');
-  const answers = hasTier(packageTier, 'growth');
-  const address = `${s.premisesAddress}, ${s.revenueDistrict}, ${s.stateName} ${s.pincode}`;
+  const address = fullAddress(s);
   const listed = useMemo(() => medicines.filter(isPublicItem), [medicines]);
   // Prescription medicines are never featured, only found by searching: advertising them is restricted.
   const shelf = useMemo(
@@ -61,10 +60,10 @@ export function Landing() {
           <Link href="/inquiry" className="link">
             Send us the name and strength
           </Link>{' '}
-          or call {s.phone}. We will check the shelf and tell you.
+          or {callOrVisit(s.phone)}. We will check the shelf and tell you.
         </>
       ) : (
-        `Call ${s.phone} with the name and strength. We will check the shelf and tell you.`
+        `${s.phone ? `Call ${s.phone}` : 'Come to the counter'} with the name and strength. We will check the shelf and tell you.`
       ),
     ],
   ];
@@ -81,8 +80,9 @@ export function Landing() {
           <div className="pointer-events-auto max-w-[620px] lg:max-w-[560px] lg:w-1/2">
             <h1 className="hero-title">Know it’s in stock before you leave home</h1>
             <p className="mt-5 max-w-[34em] text-lg leading-normal text-white/90 [overflow-wrap:anywhere] sm:text-xl">
-              Search the shelves at {s.storeName} in {s.revenueDistrict}. See the price, then come in
-              {delivers ? ' or have it delivered' : answers ? ' or ask us a question' : ' or call'}.
+              Search the shelves at {s.storeName}
+              {s.revenueDistrict && ` in ${s.revenueDistrict}`}. See the price, then come in
+              {delivers ? ' or have it delivered' : answers ? ' or ask us a question' : s.phone ? ' or call' : ''}.
             </p>
             <div className="mt-8">
               <HeroSearch onOpen={setSelected} />
@@ -154,31 +154,31 @@ export function Landing() {
               <PharmacistPhoto name={p.fullName} photoUrl={p.photoUrl} className="w-28 sm:w-32" />
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="text-muted">Registered pharmacist</p>
-                <h3 className="heading">{p.fullName || 'Not published yet'}</h3>
+                <h3 className="heading">{p.fullName || (s.licenceTitle === 'Drugstore' ? 'None. This licence does not have one.' : NOT_PROVIDED)}</h3>
                 <p>{p.qualification}</p>
               </div>
             </div>
             <Facts
               className="mt-5 border-y border-line"
               items={[
-                ['Registration number', p.registrationNumber],
-                ['Registered with', p.councilName],
-                ['Valid until', formatDateIN(p.registrationValidUpto)],
+                ['Registration number', p.registrationNumber || (s.licenceTitle !== 'Drugstore' && NOT_PROVIDED)],
+                ['Registered with', p.registrationNumber && p.councilName],
+                ['Valid until', p.registrationValidUpto && formatDateIN(p.registrationValidUpto)],
                 ['On duty', p.dutyHours],
               ]}
             />
           </div>
           <div>
             <h3 className="heading">{s.storeName}</h3>
-            <p className="text-muted">{s.licenceTitle}</p>
+            <p className="text-muted">{s.licenceTitle || 'Title on the licence: not provided'}</p>
             <Facts
               className="mt-4 border-y border-line"
               items={[
-                ['Drug licence, Form 20', s.form20Number || 'Not published yet'],
-                ['Drug licence, Form 21', s.form21Number || 'Not published yet'],
-                ['Licence holder', s.licenceHolderName],
+                ['Drug licence, Form 20', s.form20Number || NOT_PROVIDED],
+                ['Drug licence, Form 21', s.form21Number || NOT_PROVIDED],
+                ['Licence holder', s.licenceHolderName || NOT_PROVIDED],
                 ['Issued by', s.licensingAuthority],
-                ['Licensed premises', address],
+                ['Licensed premises', address || NOT_PROVIDED],
                 ['GSTIN', s.gstin],
                 ['FSSAI number', s.fssaiNumber],
               ]}
@@ -206,24 +206,28 @@ export function Landing() {
         <div className="grid items-end gap-x-16 gap-y-8 rounded-[28px] bg-ink px-6 py-10 text-white sm:px-12 sm:py-14 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <h2 className="title">Come to the counter</h2>
-            <p className="mt-4 max-w-xl text-lg text-white/90">{address}</p>
-            <p className="mt-1 text-lg text-white/90">{s.operatingHours}</p>
-            <p className="mt-4 text-white/75">The full Form V price list is kept at the counter.</p>
+            <p className="mt-4 max-w-xl text-lg text-white/90">{address || 'The pharmacy has not added its address yet.'}</p>
+            {s.operatingHours && <p className="mt-1 text-lg text-white/90">{s.operatingHours}</p>}
+            <p className="mt-4 text-white/75">Ask at the counter to see the Form V price list.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.storeName}, ${address}`)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="btn bg-white text-ink hover:bg-[#e9ebef]"
-            >
-              <MapPin size={20} aria-hidden="true" />
-              Get directions
-            </a>
-            <a href={telHref(s.phone)} className="btn bg-white/12 text-white hover:bg-white/20">
-              <Phone size={20} aria-hidden="true" />
-              {s.phone}
-            </a>
+            {address && (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.storeName}, ${address}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn bg-white text-ink hover:bg-[#e9ebef]"
+              >
+                <MapPin size={20} aria-hidden="true" />
+                Get directions
+              </a>
+            )}
+            {s.phone && (
+              <a href={telHref(s.phone)} className="btn bg-white/12 text-white hover:bg-white/20">
+                <Phone size={20} aria-hidden="true" />
+                {s.phone}
+              </a>
+            )}
           </div>
         </div>
       </section>

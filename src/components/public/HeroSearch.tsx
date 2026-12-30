@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { useRouter } from 'next/navigation';
 import { CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { Status } from '@/components/ui';
 import { countLabel, formatINR, isPublicItem } from '@/lib/compliance';
-import { STOCK_LABEL } from '@/lib/labels';
+import { STOCK_LABEL, callOrVisit } from '@/lib/labels';
 import type { MedicineItem } from '@/lib/types';
 
 const SHOWN = 4;
@@ -15,7 +15,7 @@ const SHOWN = 4;
 /** Stock search that answers in place. Enter, or the last row, opens the full list. */
 export function HeroSearch({ onOpen }: { onOpen: (m: MedicineItem) => void }) {
   const router = useRouter();
-  const { medicines, storeProfile: s } = useApp();
+  const { medicines, storeProfile: s, path } = useApp();
   const [text, setText] = useState('');
   const query = useDeferredValue(text.trim().toLowerCase());
 
@@ -35,7 +35,7 @@ export function HeroSearch({ onOpen }: { onOpen: (m: MedicineItem) => void }) {
       className="relative text-ink"
       onSubmit={(e) => {
         e.preventDefault();
-        router.push(all);
+        router.push(path(all));
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setText('');
@@ -67,7 +67,7 @@ export function HeroSearch({ onOpen }: { onOpen: (m: MedicineItem) => void }) {
         <div className="absolute inset-x-0 top-full z-20 mt-2 rounded-[18px] bg-white p-2 shadow-[0_20px_48px_rgb(6_24_66/0.34)]">
           {found.length === 0 ? (
             <p className="px-3 py-3 [overflow-wrap:anywhere]">
-              No match for “{text.trim()}”. Try the salt name on the strip, or call {s.phone}.
+              No match for “{text.trim()}”. Try the salt name on the strip, or {callOrVisit(s.phone)}.
             </p>
           ) : (
             <ul>

@@ -13,8 +13,9 @@ export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 export interface StoreProfile {
   id: string;
   storeName: string;
-  licenceTitle: LicenceTitle;
-  entityType: EntityType;
+  // An empty string always means the owner has not given it yet.
+  licenceTitle: LicenceTitle | '';
+  entityType: EntityType | '';
   cinNumber: string;
   gstin: string;
   fssaiNumber: string;
@@ -32,7 +33,9 @@ export interface StoreProfile {
   registeredRxEmail: string;
   operatingHours: string;
   hospitalPtrPtcMode: boolean;
+  /** When a named person last confirmed the list, not when an item was last edited. Empty until then. */
   stockLastUpdatedAt: string; // ISO
+  stockConfirmedBy: string;
   siteUrl: string;
   grievanceOfficerName: string;
   grievanceOfficerDesignation: string;
@@ -79,7 +82,7 @@ export interface MedicineItem {
   ptr: number; // Price to Retailer
   ptc: number; // Price to Consumer
   dpcoCeilingPrice: number | null;
-  gstRate: number; // 5 or 0 (Nil life-saving)
+  gstRate: number | null; // 5 or 0 (Nil life-saving). Null: not given
   hsnCode: string;
   netQuantityLmpc: string;
   unitSalePrice: string;
@@ -87,7 +90,7 @@ export interface MedicineItem {
   isImported: boolean;
   importerDetails: string;
   bestBeforeDate: string; // YYYY-MM-DD
-  returnShippingCost: number;
+  returnShippingCost: number | null; // Null: not given, so it can't be ordered online
   description: string;
   warningNote: string;
   updatedAt: string;

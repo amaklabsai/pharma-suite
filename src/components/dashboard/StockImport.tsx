@@ -7,24 +7,16 @@ import { save } from '@/components/QrCode';
 import { Sheet } from '@/components/Sheet';
 import { Check, Note, useToast } from '@/components/ui';
 import { countLabel, formatINR, validateMedicineItem } from '@/lib/compliance';
-import { generateCsvTemplate, parseMedicineCsv } from '@/lib/csv';
+import { blankNotes, generateCsvTemplate, parseMedicineCsv } from '@/lib/csv';
 import { issueText } from '@/lib/labels';
 import type { MedicineItem } from '@/lib/types';
 
 interface Preview {
   fileName: string;
   ready: MedicineItem[];
-  problems: string[];
-}
-
-/**
- * The CSV has no columns for these, so an update must not wipe them. Losing the counter-only
- * flags would make a restricted medicine deliverable.
- */
-function keepDetails(row: MedicineItem, current: MedicineItem | undefined): MedicineItem {
-  if (!current) return row;
-  const { isBannedFdc, isAlcoholGt12PctGt30ml, isPregabalin, hsnCode, unitSalePrice, importerDetails, returnShippingCost, warningNote } = current;
-  return { ...row, isBannedFdc, isAlcoholGt12PctGt30ml, isPregabalin: isPregabalin || row.isPregabalin, hsnCode, unitSalePrice, importerDetails, returnShippingCost, warningNote };
+  skipped: string[];
+  notes: string[];
+  changed: string[];
 }
 
 export function StockImport({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -44,20 +36,19 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
     e.target.value = '';
     if (!file) return;
     const text = (await file.text()).replace(/^\uFEFF/, '');
-    const { items, errors } = parseMedicineCsv(text);
-    const current = new Map(medicines.map((m) => [m.skuCode, m]));
+    const { items, skipped, changed } = parseMedicineCsv(text, medicines);
     const seen = new Set<string>();
     const ready: MedicineItem[] = [];
-    const problems = [...errors];
-    for (const row of items) {
-      const item = keepDetails(row, current.get(row.skuCode));
+    for (const item of items) {
+      const code = item.skuCode.toLowerCase();
       const blocking = validateMedicineItem(item).filter((i) => i.severity === 'error' && !(i.category === 'BANNED_FDC' && item.isBannedFdc));
-      if (seen.has(item.skuCode)) problems.push(`${item.brandName}: Skipped. The code ${item.skuCode} appears twice.`);
-      else if (blocking.length > 0) problems.push(`${item.brandName}: Skipped. ${issueText(blocking[0])}`);
+      if (seen.has(code)) skipped.push(`${item.brandName}: The code ${item.skuCode} appears twice. Only the first one was read.`);
+      else if (blocking.length > 0) skipped.push(`${item.brandName}: ${issueText(blocking[0])}`);
       else ready.push(item);
-      seen.add(item.skuCode);
+      seen.add(code);
     }
-    setPreview({ fileName: file.name, ready, problems });
+    setReplace(false);
+    setPreview({ fileName: file.name, ready, skipped, notes: blankNotes(ready), changed: changed.filter((c) => ready.some((m) => m.id === c.id)).map((c) => c.text) });
   };
 
   const known = new Set(medicines.map((m) => m.skuCode));
@@ -76,7 +67,7 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
             className="btn btn-primary w-full"
             onClick={() => {
               bulkImportMedicines(preview.ready, replace);
-              toast(`${countLabel(preview.ready.length, 'medicine')} imported`);
+              toast(`${countLabel(preview.ready.length, 'medicine')} imported. Check the shelf, then confirm the list.`);
               close();
             }}
           >
@@ -85,7 +76,7 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
         ) : undefined
       }
     >
-      <p className="text-muted">Medicines with the same code are updated. New codes are added.</p>
+      <p className="text-muted">Medicines with the same code are updated, and a blank cell keeps what you already have. New codes are added.</p>
       <label className="mt-5 flex min-h-24 items-center gap-4 rounded-panel border-[1.5px] border-dashed border-edge px-5 py-4 transition-colors hover:border-blue has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue">
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={read} />
         <UploadSimple size={26} aria-hidden="true" className="shrink-0 text-blue" />
@@ -110,15 +101,35 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
               ? `${countLabel(added, 'new medicine')} and ${countLabel(updates, 'update')} ready.`
               : 'Nothing in this file can be imported.'}
           </Note>
-          {preview.problems.length > 0 && (
+          {preview.skipped.length > 0 && (
             <Note tone="warn">
-              <p className="font-semibold">{countLabel(preview.problems.length, 'row needs', 'rows need')} a look</p>
+              <p className="font-semibold">{countLabel(preview.skipped.length, 'row')} left out. Fix them in the file and choose it again.</p>
               <ul className="mt-1 list-disc space-y-1 pl-5">
-                {preview.problems.slice(0, 8).map((p) => (
+                {preview.skipped.slice(0, 8).map((p) => (
                   <li key={p}>{p}</li>
                 ))}
               </ul>
-              {preview.problems.length > 8 && <p className="mt-1">And {preview.problems.length - 8} more.</p>}
+              {preview.skipped.length > 8 && <p className="mt-1">And {preview.skipped.length - 8} more.</p>}
+            </Note>
+          )}
+          {preview.changed.length > 0 && (
+            <Note tone="warn">
+              <p className="font-semibold">Different from your file</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {preview.changed.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </Note>
+          )}
+          {preview.notes.length > 0 && (
+            <Note>
+              <p className="font-semibold">Left blank, not filled in for you</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {preview.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
             </Note>
           )}
           {preview.ready.length > 0 && (
@@ -130,17 +141,24 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
                       {m.brandName}
                       <span className="block text-[0.9375rem] text-muted">{m.skuCode}</span>
                     </span>
-                    <span className="font-medium">{formatINR(m.sellingPrice)}</span>
+                    <span className="font-medium">{m.sellingPrice > 0 ? formatINR(m.sellingPrice) : 'No price'}</span>
                   </li>
                 ))}
               </ul>
-              <Check
-                checked={replace}
-                onChange={setReplace}
-                hint={`Medicines missing from the file are removed. You have ${countLabel(medicines.length, 'medicine')} now.`}
-              >
-                Replace the whole list
-              </Check>
+              {medicines.length > 0 && (
+                <Check
+                  checked={replace}
+                  disabled={preview.skipped.length > 0}
+                  onChange={setReplace}
+                  hint={
+                    preview.skipped.length > 0
+                      ? 'Fix the rows left out first, or those medicines would be removed.'
+                      : `Medicines missing from the file are removed. You have ${countLabel(medicines.length, 'medicine')} now.`
+                  }
+                >
+                  Replace the whole list
+                </Check>
+              )}
             </>
           )}
         </div>

@@ -2,8 +2,7 @@ import type { Metadata } from 'next';
 import { MedicineFinder } from '@/components/public/MedicineFinder';
 
 export const metadata: Metadata = {
-  title: 'Medicines and prices | Kashi Medicos',
-  description: 'The full stock list at Kashi Medicos, Varanasi, with prices. Updated every week.',
+  title: 'Medicines and prices',
 };
 
 export default async function MedicinesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

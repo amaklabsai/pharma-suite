@@ -1,4 +1,4 @@
-import { MedicineItem } from './types';
+import type { MedicineCategory, MedicineItem, ScheduleClass, StockStatus } from './types';
 
 export const CSV_HEADERS = [
   'sku_code',
@@ -54,7 +54,7 @@ export function generateCsvTemplate(sampleRows: MedicineItem[]): string {
       m.ptr,
       m.ptc,
       m.dpcoCeilingPrice ?? '',
-      m.gstRate,
+      m.gstRate ?? '',
       m.netQuantityLmpc,
       m.countryOfOrigin,
       m.bestBeforeDate,
@@ -90,101 +90,195 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
-export function parseMedicineCsv(csvText: string): { items: MedicineItem[]; errors: string[] } {
+const SCHEDULES: ScheduleClass[] = ['OTC', 'H', 'H1', 'X', 'NDPS', 'E1'];
+const CATEGORIES: MedicineCategory[] = ['Prescription', 'OTC', 'Medical Device', 'Supplement', 'Ayush'];
+const STATUSES: StockStatus[] = ['in_stock', 'low_stock', 'out_of_stock'];
+
+const oneOf = <T extends string>(allowed: T[], cell: string) => allowed.find((a) => a.toLowerCase() === cell.toLowerCase());
+
+/** Reads "1,250.50" or "₹45". Undefined when blank, NaN when it is not a number. */
+function readNumber(cell: string): number | undefined {
+  const text = cell.replace(/^(₹|rs\.?)\s*/i, '').replace(/,/g, '');
+  if (text === '') return undefined;
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+
+const emptyMedicine = (id: string, skuCode: string): MedicineItem => ({
+  id,
+  skuCode,
+  brandName: '',
+  genericName: '',
+  manufacturer: '',
+  dosageForm: '',
+  strength: '',
+  packSize: '',
+  // Both are always set from the file before a row is accepted.
+  category: '' as MedicineCategory,
+  scheduleClass: '' as ScheduleClass,
+  isBannedFdc: false,
+  isAlcoholGt12PctGt30ml: false,
+  isPregabalin: false,
+  stockStatus: '' as StockStatus,
+  quantityAvailable: 0,
+  mrp: 0,
+  priorPrice30d: 0,
+  sellingPrice: 0,
+  ptr: 0,
+  ptc: 0,
+  dpcoCeilingPrice: null,
+  gstRate: null,
+  hsnCode: '',
+  netQuantityLmpc: '',
+  unitSalePrice: '',
+  countryOfOrigin: '',
+  isImported: false,
+  importerDetails: '',
+  bestBeforeDate: '',
+  returnShippingCost: null,
+  description: '',
+  warningNote: '',
+  updatedAt: '',
+});
+
+export interface CsvResult {
+  items: MedicineItem[];
+  /** Rows left out, each with what to fix. */
+  skipped: string[];
+  /** What we set differently from the file, by medicine id, so no row is changed without saying so. */
+  changed: { id: string; text: string }[];
+}
+
+/**
+ * Reads a stock file without filling anything in. A blank cell keeps what is already saved for that
+ * code; on a new medicine it stays blank, or the row is skipped if we can't list it safely without it.
+ */
+export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvResult {
   const lines = csvText
-    .replace(/\r\n/g, '\n')
+    .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
+  const headers = parseCsvLine(lines[0] ?? '').map((h) => h.toLowerCase());
 
-  if (lines.length < 2) {
-    return { items: [], errors: ['CSV must include a header row and at least one medicine row.'] };
-  }
+  if (lines.length < 2) return { items: [], skipped: ['The file needs a heading row and at least one medicine.'], changed: [] };
+  if (!headers.includes('sku_code'))
+    return { items: [], skipped: ['The file has no “sku_code” column. Download the template to see the column names.'], changed: [] };
 
-  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-  const errors: string[] = [];
+  const saved = new Map(current.map((m) => [m.skuCode.toLowerCase(), m]));
   const items: MedicineItem[] = [];
+  const skipped: string[] = [];
+  const changed: CsvResult['changed'] = [];
   const now = new Date().toISOString();
 
   for (let idx = 1; idx < lines.length; idx++) {
     const cells = parseCsvLine(lines[idx]);
-    const get = (col: string) => {
-      const colIdx = headers.indexOf(col);
-      return colIdx >= 0 ? cells[colIdx] ?? '' : '';
-    };
-
-    const brandName = get('brand_name');
-    const genericName = get('generic_name');
-    if (!brandName || !genericName) {
-      errors.push(`Row ${idx + 1}: Skipped. It needs both brand_name and generic_name.`);
+    const get = (col: (typeof CSV_HEADERS)[number]) => cells[headers.indexOf(col)] ?? '';
+    const skuCode = get('sku_code');
+    if (!skuCode) {
+      skipped.push(`Row ${idx + 1}: Add a code. We use it to match the medicine next time.`);
       continue;
     }
 
-    const rawSchedule = get('schedule_class').toUpperCase();
-    const validSchedules = ['OTC', 'H', 'H1', 'X', 'NDPS', 'E1'];
-    const scheduleClass = (validSchedules.includes(rawSchedule) ? rawSchedule : 'H') as MedicineItem['scheduleClass'];
+    const existing = saved.get(skuCode.toLowerCase());
+    const base = existing ?? emptyMedicine(`csv-${Date.now()}-${idx}`, skuCode);
+    const problems: string[] = [];
+    const number = (col: (typeof CSV_HEADERS)[number], label: string, before: number): number => {
+      const value = readNumber(get(col));
+      if (Number.isNaN(value)) problems.push(`${label} “${get(col)}” is not a number`);
+      return value ?? before;
+    };
+
+    const brandName = get('brand_name') || base.brandName;
+    const genericName = get('generic_name') || base.genericName;
+    if (!brandName) problems.push('brand name is missing');
+    if (!genericName) problems.push('salt or generic name is missing');
+
+    const isPregabalin = base.isPregabalin || /pregabalin/i.test(`${brandName} ${genericName}`);
+    const rawSchedule = get('schedule_class');
+    // Pregabalin is Schedule H1 by law, whatever the file says.
+    const scheduleClass = isPregabalin ? 'H1' : rawSchedule ? oneOf(SCHEDULES, rawSchedule) : base.scheduleClass;
+    if (!scheduleClass) problems.push(rawSchedule ? `schedule “${rawSchedule}” is not one of ${SCHEDULES.join(', ')}` : 'schedule is missing');
 
     const rawCategory = get('category');
-    const validCategories = ['Prescription', 'OTC', 'Medical Device', 'Supplement', 'Ayush'];
-    const category = (validCategories.includes(rawCategory) ? rawCategory : scheduleClass === 'OTC' ? 'OTC' : 'Prescription') as MedicineItem['category'];
+    // A scheduled medicine can only be one type. Without a schedule it could be a device or a supplement, so we ask.
+    const implied = scheduleClass === 'E1' ? 'Ayush' : scheduleClass && scheduleClass !== 'OTC' ? 'Prescription' : undefined;
+    const category = rawCategory ? oneOf(CATEGORIES, rawCategory) : base.category || implied;
+    if (!category) problems.push(rawCategory ? `category “${rawCategory}” is not one of ${CATEGORIES.join(', ')}` : 'category is missing');
 
+    const quantity = number('quantity_available', 'quantity', base.quantityAvailable);
     const rawStatus = get('stock_status');
-    const stockStatus = (['in_stock', 'low_stock', 'out_of_stock'].includes(rawStatus)
-      ? rawStatus
-      : 'in_stock') as MedicineItem['stockStatus'];
+    const counted = get('quantity_available') !== '' ? (quantity > 0 ? 'in_stock' : 'out_of_stock') : undefined;
+    const stockStatus = rawStatus ? oneOf(STATUSES, rawStatus) : (counted ?? base.stockStatus);
+    if (!stockStatus) problems.push(rawStatus ? `stock status “${rawStatus}” is not one of ${STATUSES.join(', ')}` : 'stock status or quantity is missing');
 
-    const mrp = Number(get('mrp')) || 0;
-    const sellingPrice = Number(get('selling_price')) || mrp;
-    const priorPrice30d = Number(get('prior_price_30d')) || mrp;
-    const ptr = Number(get('ptr')) || 0;
-    const ptc = Number(get('ptc')) || sellingPrice;
-    const dpcoRaw = get('dpco_ceiling_price');
-    const isPregabalin = /pregabalin/i.test(genericName) || /pregabalin/i.test(brandName);
-    const origin = get('country_of_origin') || 'India';
+    const mrp = number('mrp', 'MRP', base.mrp);
+    if (mrp === 0) problems.push('MRP is missing');
+    const sellingPrice = number('selling_price', 'selling price', base.sellingPrice);
+    const priorPrice30d = number('prior_price_30d', '30-day price', base.priorPrice30d);
+    if (sellingPrice > 0 && sellingPrice < mrp && priorPrice30d === 0) problems.push('the lowest price in the last 30 days is missing, and it is needed when you sell below MRP');
+    const ptr = number('ptr', 'PTR', base.ptr);
+    const ptc = number('ptc', 'PTC', base.ptc);
+    const ceiling = number('dpco_ceiling_price', 'ceiling price', base.dpcoCeilingPrice ?? 0);
+
+    const rawDate = get('best_before_date');
     // Excel rewrites dates as DD/MM/YYYY on Indian computers.
-    const rawBestBefore = get('best_before_date').replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
-    const bestBeforeDate = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawBestBefore) ? rawBestBefore : '';
-    if (rawBestBefore && !bestBeforeDate) {
-      errors.push(`Row ${idx + 1}: Best-before date "${rawBestBefore}" must look like 2028-03-31 or 31/03/2028. Imported without it.`);
+    const date = rawDate.replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
+    if (rawDate && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date))
+      problems.push(`best-before date “${rawDate}” must look like 2028-03-31 or 31/03/2028`);
+
+    if (problems.length > 0 || !scheduleClass || !category || !stockStatus) {
+      skipped.push(`Row ${idx + 1}, ${brandName || skuCode}: ${problems.join('; ')}.`);
+      continue;
     }
 
+    if (isPregabalin && rawSchedule && rawSchedule.toUpperCase() !== 'H1')
+      changed.push({ id: base.id, text: `${brandName}: set to Schedule H1. The file says ${rawSchedule}, but the law puts pregabalin in H1.` });
+
+    const gst = readNumber(get('gst_rate').replace(/%$/, ''));
+    const countryOfOrigin = get('country_of_origin') || base.countryOfOrigin;
     items.push({
-      id: `csv-${Date.now()}-${idx}`,
-      skuCode: get('sku_code') || `CSV-${idx}`,
+      ...base,
       brandName,
       genericName,
-      manufacturer: get('manufacturer'),
-      dosageForm: get('dosage_form') || 'Tablet',
-      strength: get('strength'),
-      packSize: get('pack_size'),
+      manufacturer: get('manufacturer') || base.manufacturer,
+      dosageForm: get('dosage_form') || base.dosageForm,
+      strength: get('strength') || base.strength,
+      packSize: get('pack_size') || base.packSize,
       category,
-      scheduleClass: isPregabalin ? 'H1' : scheduleClass,
-      isBannedFdc: false,
-      isAlcoholGt12PctGt30ml: false,
+      scheduleClass,
       isPregabalin,
       stockStatus,
-      quantityAvailable: Math.max(0, Number(get('quantity_available')) || 0),
+      quantityAvailable: quantity,
       mrp,
       priorPrice30d,
       sellingPrice,
       ptr,
       ptc,
-      dpcoCeilingPrice: dpcoRaw ? Number(dpcoRaw) : null,
-      // A blank cell is not a claim that the drug is tax-free.
-      gstRate: get('gst_rate') !== '' && Number(get('gst_rate')) === 0 ? 0 : 5,
-      hsnCode: category === 'Medical Device' ? '9018' : '3004',
-      netQuantityLmpc: get('net_quantity_lmpc'),
-      unitSalePrice: '',
-      countryOfOrigin: origin,
-      isImported: origin.toLowerCase() !== 'india',
-      importerDetails: '',
-      bestBeforeDate,
-      returnShippingCost: 0,
-      description: get('description'),
-      warningNote: '',
+      dpcoCeilingPrice: ceiling > 0 ? ceiling : null,
+      // Medicines are taxed at 5% or nil. Anything else is left for a person to check.
+      gstRate: gst === undefined ? base.gstRate : gst === 0 || gst === 5 ? gst : null,
+      netQuantityLmpc: get('net_quantity_lmpc') || base.netQuantityLmpc,
+      countryOfOrigin,
+      isImported: countryOfOrigin !== '' && countryOfOrigin.toLowerCase() !== 'india',
+      bestBeforeDate: date || base.bestBeforeDate,
+      description: get('description') || base.description,
       updatedAt: now,
     });
   }
 
-  return { items, errors };
+  return { items, skipped, changed };
+}
+
+/** Says which details are still blank, so nobody assumes we filled them in. */
+export function blankNotes(items: MedicineItem[]): string[] {
+  const without = (label: string, blank: (m: MedicineItem) => boolean) => {
+    const n = items.filter(blank).length;
+    return n > 0 ? [`${label}: ${n} of ${items.length}`] : [];
+  };
+  return [
+    ...without('No selling price, so customers see “Ask us”', (m) => m.sellingPrice === 0),
+    ...without('No best-before date', (m) => !m.bestBeforeDate),
+    ...without('No country of origin', (m) => !m.countryOfOrigin),
+    ...without('No GST rate, or one that is not 5% or 0%', (m) => m.gstRate === null),
+  ];
 }

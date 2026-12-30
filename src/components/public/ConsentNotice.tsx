@@ -77,7 +77,7 @@ export function ConsentNotice({
           . {t.board}
         </p>
         <p className="text-[0.9375rem] text-muted" lang="en">
-          Need this notice in another Indian language? Call {s.phone} before you send the form.
+          Need this notice in another Indian language? Call {s.phone || s.grievanceOfficerPhone} before you send the form.
         </p>
       </div>
       <Check className="mt-2 font-medium" checked={checked} onChange={onChange} error={invalid ? t.error : undefined}>

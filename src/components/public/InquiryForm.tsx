@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from '@/components/StoreLink';
 import { Printer } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { TierGate } from '@/components/TierGate';
 import { Facts, Field, Note, Segmented, focusFirstError } from '@/components/ui';
-import { formatDateTimeIST, hasTier } from '@/lib/compliance';
+import { formatDateTimeIST } from '@/lib/compliance';
 import { isEmail, isPhone, telHref } from '@/lib/labels';
 import type { InquiryRecord, SubmittedFor } from '@/lib/types';
 import { ConsentNotice, SubmittedForField } from './ConsentNotice';
@@ -14,7 +14,7 @@ import { ConsentNotice, SubmittedForField } from './ConsentNotice';
 type Topic = 'availability' | 'complaint';
 
 export function InquiryForm({ about, initialTopic }: { about: string; initialTopic: Topic }) {
-  const { hydrated, packageTier, storeProfile: s, submitInquiry } = useApp();
+  const { hydrated, answers, inquiries, storeProfile: s, submitInquiry } = useApp();
   const empty = {
     submittedFor: 'self' as SubmittedFor,
     patientName: '',
@@ -38,11 +38,19 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
     receiptHeading.current?.focus({ preventScroll: true });
   }, [receipt]);
 
-  if (hydrated && !hasTier(packageTier, 'growth')) {
+  if (hydrated && !answers && !receipt) {
     return (
-      <TierGate tier="growth" title="Asking a question">
-        {null}
-      </TierGate>
+      <>
+        <TierGate tier="growth" title="Asking a question">
+          {null}
+        </TierGate>
+        {/* People who already wrote in can always take their consent back. */}
+        {inquiries.length > 0 && (
+          <div className="wrap max-w-2xl! pb-10">
+            <WithdrawConsent />
+          </div>
+        )}
+      </>
     );
   }
 
@@ -86,7 +94,7 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
         <p className="mt-3 text-lg text-muted">
           {receipt.topic === 'complaint'
             ? `${s.grievanceOfficerName} will confirm within 48 hours and settle it within 1 month.`
-            : `We’ll reply by ${receipt.preferredContact}. Our hours: ${s.operatingHours}.`}
+            : `We’ll reply by ${receipt.preferredContact}.${s.operatingHours ? ` Our hours: ${s.operatingHours}.` : ''}`}
         </p>
         <Facts
           className="mt-8 border-y border-line"
@@ -239,12 +247,12 @@ function WithdrawConsent() {
         onSubmit={(e) => {
           e.preventDefault();
           const ref = code.trim().toUpperCase();
-          if (!ref) return setResult({ ok: false, text: 'Enter your reference, for example KM-INQ-2026-0412.' });
+          if (!ref) return setResult({ ok: false, text: 'Enter your reference, for example INQ-2026-041205.' });
           if (withdrawInquiryConsent(ref)) {
             setCode('');
             setResult({ ok: true, text: `Consent withdrawn for ${ref}. We won’t contact you about it again.` });
           } else {
-            setResult({ ok: false, text: `We can’t find ${ref}. Check the reference or call ${s.grievanceOfficerPhone}.` });
+            setResult({ ok: false, text: `We can’t find ${ref}. Check the reference${s.grievanceOfficerPhone ? ` or call ${s.grievanceOfficerPhone}` : ''}.` });
           }
         }}
       >
