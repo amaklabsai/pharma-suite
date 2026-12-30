@@ -1,41 +1,39 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { PageStatus } from '@/components/account/PageStatus';
+import { NoAccess } from '@/components/account/NoAccess';
 import { People } from '@/components/account/People';
+import { PharmacyShell } from '@/components/account/PharmacyShell';
+import { PublishButton } from '@/components/account/PublishButton';
+import { SetupList } from '@/components/account/SetupList';
 import { Facts, Note } from '@/components/ui';
-import { getMembership, getMemberships, getPeople, getTakeDownReason, requireUser } from '@/lib/access';
-import { TIER_LABELS, formatDateIN } from '@/lib/compliance';
+import { getPeople, getTakeDownReason } from '@/lib/access';
+import { TIER_LABELS, countLabel, formatDateIN } from '@/lib/compliance';
+import { missingDetails } from '@/lib/disclosures';
+import { getDetails, openPharmacy } from '@/lib/pharmacy';
 
 export const metadata: Metadata = { title: 'Your pharmacy' };
 
 export default async function PharmacyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const user = await requireUser(`/pharmacies/${slug}`);
-  const membership = await getMembership(slug);
-
-  if (!membership) {
-    // Probably just invited and following a link: they have to join first.
-    if ((await getMemberships()).length === 0) redirect('/pharmacies');
-    return (
-      <>
-        <h1 className="title">You don’t have access to this pharmacy</h1>
-        <p className="mt-3 text-lg text-muted [overflow-wrap:anywhere]">
-          You are signed in as {user.email}. Check the address, or ask the owner to invite you.
-        </p>
-        <Link href="/pharmacies" className="btn btn-primary mt-7">
-          See your pharmacies
-        </Link>
-      </>
-    );
-  }
+  const { user, membership } = await openPharmacy(slug);
+  if (!membership) return <NoAccess email={user.email} />;
 
   const { pharmacy: p, role } = membership;
-  const [{ people, invitations }, takenDown] = await Promise.all([getPeople(p.id), p.status === 'suspended' ? getTakeDownReason(p.id) : null]);
+  const [{ people, invitations }, details, takenDown] = await Promise.all([
+    getPeople(p.id),
+    getDetails(p.id),
+    p.status === 'suspended' ? getTakeDownReason(p.id) : null,
+  ]);
+  const gaps = missingDetails(details.store, details.pharmacist, details.medicineCount);
+  const title = {
+    live: 'Your page is live',
+    draft: gaps.length > 0 ? `${countLabel(gaps.length, 'detail')} to add before publishing` : 'Ready to publish',
+    suspended: 'Your page was taken down',
+    unpaid: 'Your page is hidden',
+  }[p.status];
+
   return (
-    <>
-      <h1 className="title [overflow-wrap:anywhere]">{p.storeName}</h1>
-      <PageStatus status={p.status} className="mt-2" />
+    <PharmacyShell pharmacy={p}>
+      <h1 className="title">{title}</h1>
       {takenDown && (
         <Note tone="bad" className="mt-6 [overflow-wrap:anywhere]">
           <p>{takenDown}</p>
@@ -48,8 +46,12 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
           {p.status === 'live' && ' The public page stays up for 30 days after that date.'}
         </Note>
       )}
+      <SetupList slug={p.slug} tier={p.tier} details={details} gaps={gaps} />
+      {role === 'owner' && p.status === 'draft' && gaps.length === 0 && !p.lapsed && <PublishButton pharmacyId={p.id} live={false} />}
+      {role === 'owner' && p.status === 'live' && <PublishButton pharmacyId={p.id} live />}
+
       <Facts
-        className="mt-6 border-y border-line"
+        className="mt-10 border-y border-line"
         items={[
           ['Package', TIER_LABELS[p.tier].name],
           ['Paid until', formatDateIN(p.paidUntil)],
@@ -57,8 +59,7 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
           ['Your role', role === 'owner' ? 'Owner' : 'Staff'],
         ]}
       />
-      <Note className="mt-6">Stock, licence details and customer requests will open here once they are connected to your account.</Note>
       <People pharmacyId={p.id} storeName={p.storeName} me={user.id} viewer={role} people={people} invitations={invitations} />
-    </>
+    </PharmacyShell>
   );
 }

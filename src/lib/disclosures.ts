@@ -1,4 +1,5 @@
-import type { MedicineItem, PharmacistProfile, StoreProfile } from './types';
+import type { PharmacistDetails, StoreDetails } from './details';
+import type { PharmacistProfile, StoreProfile } from './types';
 
 export const NOT_PROVIDED = 'Not provided';
 
@@ -14,10 +15,10 @@ export function fullAddress(s: StoreProfile): string {
   return [s.premisesAddress, s.revenueDistrict, `${s.stateName} ${s.pincode}`.trim()].filter(Boolean).join(', ');
 }
 
-export const isCompany = (s: StoreProfile) => s.entityType === 'pvt_ltd' || s.entityType === 'ltd';
+export const isCompany = (s: Pick<StoreProfile, 'entityType'>) => s.entityType === 'pvt_ltd' || s.entityType === 'ltd';
 
 /** Details a pharmacy must show in public. Nothing here is ever filled in for the owner. */
-export function missingDetails(s: StoreProfile, p: PharmacistProfile, medicines: MedicineItem[]): Gap[] {
+export function missingDetails(s: StoreDetails & { stockLastUpdatedAt: string }, p: PharmacistDetails, medicineCount: number): Gap[] {
   const gaps: Gap[] = [];
   const need = (value: string | null, label: string, to: Gap['to']) => {
     if (!value?.trim()) gaps.push({ label, to });
@@ -40,13 +41,13 @@ export function missingDetails(s: StoreProfile, p: PharmacistProfile, medicines:
     need(p.registrationNumber, 'pharmacist’s registration number', 'pharmacist');
     need(p.photoUrl, 'pharmacist’s photo', 'pharmacist');
   }
-  if (medicines.length === 0) gaps.push({ label: 'stock list', to: 'stock' });
+  if (medicineCount === 0) gaps.push({ label: 'stock list', to: 'stock' });
   else need(s.stockLastUpdatedAt, 'someone to confirm the stock list', 'stock');
   return gaps;
 }
 
 /** The consent notice must name a real person before we ask anyone for their details. */
-export function contactGaps(s: StoreProfile): string[] {
+export function contactGaps(s: StoreDetails): string[] {
   return [
     !s.grievanceOfficerName.trim() && 'name',
     !s.grievanceOfficerPhone.trim() && 'phone',
@@ -55,7 +56,7 @@ export function contactGaps(s: StoreProfile): string[] {
 }
 
 /** Extra details that must be shown to a customer before a delivery order. */
-export function deliveryGaps(s: StoreProfile, p: PharmacistProfile): string[] {
+export function deliveryGaps(s: StoreDetails, p: PharmacistDetails): string[] {
   return [
     !p.fullName.trim() && 'registered pharmacist',
     !s.revenueDistrict.trim() && 'district',

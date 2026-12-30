@@ -68,8 +68,22 @@ const SECTIONS: { key: SectionKey; label: string; icon: Icon; tier?: PackageTier
 export const okToLeave = () => !document.querySelector('[data-dirty="true"]') || window.confirm('Leave without saving your changes?');
 
 export function Dashboard() {
-  const { hydrated, dataVersion, isSample, packageTier, storeProfile, adminAuthenticated, adminActor, inquiries, rxOrders, signOut, resetDemoData } =
-    useApp();
+  const {
+    hydrated,
+    dataVersion,
+    isSample,
+    packageTier,
+    storeProfile,
+    pharmacistProfile,
+    updateStoreProfile,
+    updatePharmacistProfile,
+    adminAuthenticated,
+    adminActor,
+    inquiries,
+    rxOrders,
+    signOut,
+    resetDemoData,
+  } = useApp();
   const toast = useToast();
   const [section, setSection] = useState<SectionKey>('today');
 
@@ -186,8 +200,25 @@ export function Dashboard() {
               {section === 'stock' && <Stock />}
               {section === 'prescriptions' && <Prescriptions />}
               {section === 'inquiries' && <Inquiries />}
-              {section === 'store' && <StoreForm />}
-              {section === 'pharmacist' && <PharmacistForm />}
+              {section === 'store' && (
+                <StoreForm
+                  askWebsite
+                  saved={storeProfile}
+                  onSave={async (changes) => {
+                    updateStoreProfile(changes, 'Updated store and licence details.');
+                    return null;
+                  }}
+                />
+              )}
+              {section === 'pharmacist' && (
+                <PharmacistForm
+                  saved={pharmacistProfile}
+                  onSave={async (changes) => {
+                    updatePharmacistProfile(changes);
+                    return null;
+                  }}
+                />
+              )}
               {section === 'qr' && <CounterQr />}
               {section === 'audit' && <Audit />}
               {section === 'activity' && <Activity />}
@@ -196,18 +227,6 @@ export function Dashboard() {
         </div>
         <div className="mx-auto mt-16 max-w-[1040px] rounded-panel bg-tint p-5 lg:hidden">{account}</div>
       </div>
-    </div>
-  );
-}
-
-export function SectionTitle({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <div className="min-w-0">
-        <h1 className="title">{title}</h1>
-        {children && <p className="mt-1.5 max-w-2xl text-muted">{children}</p>}
-      </div>
-      {action && <div className="flex flex-wrap gap-2">{action}</div>}
     </div>
   );
 }

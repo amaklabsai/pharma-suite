@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow } from '../../src/lib/details.ts';
+import { missingDetails } from '../../src/lib/disclosures.ts';
 import { openDatabase } from './local-db.mjs';
 
 const U = Object.fromEntries(
@@ -346,4 +348,34 @@ test('an admin reads what was done at a pharmacy, but nothing about its customer
   assert.ok(seen.includes('tier') && seen.includes('store') && seen.includes('people'));
   assert.ok(!seen.includes('inquiry') && !seen.includes('rx_order'));
   assert.equal(await count(U.stranger, 'activity_log'), 0);
+});
+
+test('the app and the database agree on what is missing', async () => {
+  const compare = async (say) => {
+    const [store] = (await db.system('select * from public.store_profiles where pharmacy_id = $1', [C])).rows;
+    const [pharmacist] = (await db.system('select * from public.pharmacists where pharmacy_id = $1', [C])).rows;
+    const [{ n }] = (await db.system('select count(*)::int n from public.medicines where pharmacy_id = $1', [C])).rows;
+    const [{ m }] = (await db.system('select private.missing_details($1, true) m', [C])).rows;
+    const app = missingDetails(
+      { ...fromRow(store, STORE_COLUMNS), stockLastUpdatedAt: store.stock_last_updated_at ? 'yes' : '' },
+      { ...fromRow(pharmacist, PHARMACIST_COLUMNS), photoUrl: pharmacist.photo_path || null },
+      n
+    ).map((g) => g.label);
+    assert.deepEqual(app.sort(), m.sort(), say);
+    return app.length;
+  };
+  const C = (await rows(U.admin, `select public.admin_create_pharmacy('store-c', 'C', 'c@example.com', 'pro', private.today() + 30) id`))[0].id;
+  const store = (set) => db.system(`update public.store_profiles set ${set} where pharmacy_id = $1`, [C]);
+  assert.ok((await compare('nothing given')) > 8);
+  await store(`entity_type = 'pvt_ltd'`);
+  await compare('a company');
+  await store(`entity_type = 'llp', licence_title = 'Drugstore', premises_address = '   '`);
+  await compare('a drugstore, with a blank address');
+  await store(`licence_title = 'Pharmacy', form_20_number = 'F', licence_holder_name = 'H', premises_address = '1 Road', revenue_district = 'Varanasi'`);
+  await compare('only the pharmacist and stock');
+  await db.system(`update public.pharmacists set full_name = 'P', registration_number = 'R', photo_path = 'x' where pharmacy_id = $1`, [C]);
+  await db.system(ADD, [C, 'C1', 'Balm', 'Menthol', 'OTC', 'OTC', 50, 50]);
+  assert.equal(await compare('stock not confirmed'), 1);
+  await store(`stock_last_updated_at = now(), stock_confirmed_by = 'P'`);
+  assert.equal(await compare('complete'), 0);
 });

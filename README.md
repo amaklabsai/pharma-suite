@@ -19,12 +19,14 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/start` | Try setting up a pharmacy, kept in this browser only |
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
-| `/pharmacies/<address>` | Its plan, status and people. Owners invite and remove staff, and mark the pharmacist |
+| `/pharmacies/<address>` | What is still missing, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
+| `/pharmacies/<address>/store` | Its store and licence details. Owners edit, staff read |
+| `/pharmacies/<address>/pharmacist` | Its registered pharmacist, with the photo |
 | `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
 | `/admin/new` | Create a pharmacy and invite its owner |
 | `/admin/<address>` | Change its plan, invite or remove people, check its licence details, take its page down, see its history |
 | `/site/<address>` | A pharmacy's public page, with `/medicines`, `/inquiry`, `/order` and `/policies` |
-| `/site/<address>/dashboard` | Its dashboard |
+| `/site/<address>/dashboard` | The browser-only dashboard, until every part of it is in the database |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
 
 In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult data.
@@ -40,7 +42,7 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 
 ## Database
 
-The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in and people use them. Stock, licence details, questions and orders do not yet.
+The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, and publishing use them. Stock, questions, orders and the public page do not yet.
 
 They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file that is already live: add a new one, test it, then apply it.
 
@@ -48,13 +50,15 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 
 - Every row belongs to one pharmacy, and people see only their own.
 - Load public pages without a session. A signed-in person can't read another pharmacy, even a live one.
-- `missing_details` in the access rules and `missingDetails` in `src/lib/disclosures.ts` are the same list. Change both.
+- `missing_details` in the access rules and `missingDetails` in `src/lib/disclosures.ts` are the same list. Change both; a test compares them.
+- `src/lib/details.ts` maps the form fields to their columns. A refused save changes no rows and gives no error, so check the rows that come back.
+- Pharmacist photos are public files under `<pharmacy id>/`. Replacing one uploads a new file, then removes the old one.
 
 ## Sign-in
 
 Someone enters their email, gets a code, and joins every pharmacy that invited that address. An account without an invitation opens nothing. The database decides who can do what; hiding a button is only for convenience.
 
-- `src/middleware.ts` renews the session on `/signin`, `/pharmacies` and `/admin` only. Each page under `/pharmacies` must call `requireUser` and `getMembership` from `src/lib/access.ts` itself, and each page under `/admin` must call `requireAdmin` from `src/lib/admin.ts`. A layout is not a guard.
+- `src/middleware.ts` renews the session on `/signin`, `/pharmacies` and `/admin` only. Each page under `/pharmacies` must call `openPharmacy` from `src/lib/pharmacy.ts` itself and show nothing without a membership, and each page under `/admin` must call `requireAdmin` from `src/lib/admin.ts`. A layout is not a guard.
 - Signing out affects only that device.
 - Nobody is emailed when they are invited. Whoever invited them copies a message and sends it.
 - Admins invite owners, and owners invite staff. Only an admin changes a plan or takes a page down. Admins can't read customers' questions or orders.
@@ -72,4 +76,4 @@ insert into public.platform_admins (user_id) select id from auth.users where ema
 
 ## Not ready for real use
 
-Stock, licence details, questions and orders are kept in one browser, not in the database. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
+Stock, questions and orders are kept in one browser, not in the database. So a pharmacy in the database can't be published yet, because that needs a confirmed stock list, and its public page doesn't show its saved details. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.

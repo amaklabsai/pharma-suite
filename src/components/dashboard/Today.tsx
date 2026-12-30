@@ -9,7 +9,8 @@ import { countLabel, formatDateIN, formatDateTimeIST, getAuditStatus, hasTier, i
 import { contactGaps, deliveryGaps, type Gap } from '@/lib/disclosures';
 import { RULE_CHANGES, freshnessText, localDate } from '@/lib/labels';
 import { ConfirmStock } from './ConfirmStock';
-import { SectionTitle, type SectionKey } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
+import type { SectionKey } from './Dashboard';
 
 interface Todo {
   tone: Tone;

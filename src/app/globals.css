@@ -197,6 +197,10 @@
     border-color: var(--color-blue);
     box-shadow: 0 0 0 3px #b9cdf7;
   }
+  .input:disabled {
+    background-color: var(--color-tint);
+    opacity: 1;
+  }
   .input[aria-invalid='true'] {
     border-color: var(--color-bad);
   }

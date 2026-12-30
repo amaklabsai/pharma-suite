@@ -7,7 +7,7 @@ import { formatDateTimeIST } from '@/lib/compliance';
 import { INQUIRY_LABEL, telHref } from '@/lib/labels';
 import type { InquiryRecord } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 
 type Filter = 'open' | 'resolved' | 'withdrawn';
 

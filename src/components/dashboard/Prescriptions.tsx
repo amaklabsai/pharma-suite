@@ -11,7 +11,7 @@ import { pharmacistActor } from '@/lib/disclosures';
 import { ORDER_LABEL, SCHEDULE_LABEL, isCounterOnly, needsPrescription, telHref } from '@/lib/labels';
 import type { MedicineItem, Rule65Checklist, RxOrderRecord } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 
 type Filter = RxOrderRecord['verificationStatus'];
 

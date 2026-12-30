@@ -9,7 +9,7 @@ import { STOCK_LABEL, freshnessText, isCounterOnly, issueText, needsPrescription
 import type { MedicineItem, StockStatus } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
 import { ConfirmStock } from './ConfirmStock';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 import { MedicineForm } from './MedicineForm';
 import { StockImport } from './StockImport';
 import { WordingCheck } from './WordingCheck';

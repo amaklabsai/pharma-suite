@@ -5,7 +5,7 @@ import { StoreLink as Link } from '@/components/StoreLink';
 import { Printer } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
 import { QrCode } from '@/components/QrCode';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 
 export function CounterQr() {
   const { storeProfile: s } = useApp();

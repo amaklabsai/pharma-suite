@@ -496,7 +496,7 @@ export function AppProvider({ slug, children }: { slug: string; children: React.
   }, []);
 
   const { storeProfile, pharmacistProfile, medicines, packageTier } = state;
-  const missing = useMemo(() => missingDetails(storeProfile, pharmacistProfile, medicines), [storeProfile, pharmacistProfile, medicines]);
+  const missing = useMemo(() => missingDetails(storeProfile, pharmacistProfile, medicines.length), [storeProfile, pharmacistProfile, medicines]);
   const reachable = contactGaps(storeProfile).length === 0;
   const answers = hasTier(packageTier, 'growth') && reachable;
   const delivers = hasTier(packageTier, 'pro') && reachable && deliveryGaps(storeProfile, pharmacistProfile).length === 0;

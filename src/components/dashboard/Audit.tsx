@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { Check, Note, useToast } from '@/components/ui';
 import { DARK_PATTERNS_13, countLabel, formatDateIN, getAuditStatus } from '@/lib/compliance';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 
 /** The 13 practices in the 2023 guidelines, asked as statements a store owner can confirm. */
 const STATEMENT: Record<string, string> = {

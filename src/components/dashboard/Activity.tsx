@@ -5,7 +5,7 @@ import { useApp } from '@/components/AppProvider';
 import { Empty } from '@/components/ui';
 import { formatDateTimeIST } from '@/lib/compliance';
 import { usePaged } from '@/lib/use-paged';
-import { SectionTitle } from './Dashboard';
+import { SectionTitle } from '@/components/SectionTitle';
 
 export function Activity() {
   const { auditLogs } = useApp();

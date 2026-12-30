@@ -23,7 +23,7 @@ export function Home() {
       listStores().map(({ slug, state }) => ({
         slug,
         name: state.storeProfile.storeName,
-        gaps: missingDetails(state.storeProfile, state.pharmacistProfile, state.medicines).length,
+        gaps: missingDetails(state.storeProfile, state.pharmacistProfile, state.medicines.length).length,
       }))
     );
   }, []);

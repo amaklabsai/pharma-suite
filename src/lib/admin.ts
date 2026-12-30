@@ -123,14 +123,17 @@ export interface HistoryEntry {
   day: string;
 }
 
+/** These two list the changed columns, like licence_title. */
+const summary = (action: string, text: string) => (/^(STORE|PHARMACIST)_UPDATED$/.test(action) ? text.replaceAll('_', ' ') : text);
+
 /** The latest things done at a pharmacy, newest first. */
 export async function getHistory(pharmacyId: string): Promise<HistoryEntry[]> {
   const { data, error } = await (await serverClient())
     .from('activity_log')
-    .select('id, actor_name, summary, created_at')
+    .select('id, actor_name, action, summary, created_at')
     .eq('pharmacy_id', pharmacyId)
     .order('id', { ascending: false })
     .limit(10);
   if (error) throw new Error(`Could not read the history: ${error.message}`);
-  return data.map((e) => ({ id: e.id, who: e.actor_name, what: e.summary, day: toIndianDate(e.created_at) }));
+  return data.map((e) => ({ id: e.id, who: e.actor_name, what: summary(e.action, e.summary), day: toIndianDate(e.created_at) }));
 }
