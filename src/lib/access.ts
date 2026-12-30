@@ -1,0 +1,132 @@
+import 'server-only';
+import { cache } from 'react';
+import { redirect } from 'next/navigation';
+import { supabaseConfig } from './supabase/config';
+import { serverClient } from './supabase/server';
+import type { PackageTier } from './types';
+
+export type Role = 'owner' | 'staff';
+
+export interface Membership {
+  role: Role;
+  isPharmacist: boolean;
+  /** The name this person gave when they joined. */
+  name: string;
+  pharmacy: {
+    id: string;
+    slug: string;
+    storeName: string;
+    tier: PackageTier;
+    paidUntil: string;
+    /** The last paid day has passed, so nothing can be edited. */
+    lapsed: boolean;
+    status: 'live' | 'draft' | 'suspended' | 'unpaid';
+  };
+}
+
+interface Row {
+  role: Role;
+  is_pharmacist: boolean;
+  display_name: string;
+  pharmacies: {
+    id: string;
+    slug: string;
+    published_at: string | null;
+    suspended_at: string | null;
+    plans: { tier: PackageTier; paid_until: string };
+    store_profiles: { store_name: string };
+  };
+}
+
+/** The day in India, shifted if asked. The server's own clock may be on another day. */
+const indianDate = (shift = 0) =>
+  new Date(Date.now() + shift * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/** Who is signed in, checked by signature. Null for a visitor. */
+export const getUser = cache(async () => {
+  if (!supabaseConfig) return null;
+  const { data } = await (await serverClient()).auth.getClaims();
+  return data?.claims.email ? { id: data.claims.sub, email: data.claims.email } : null;
+});
+
+export async function requireUser(next: string) {
+  return (await getUser()) ?? redirect(`/signin?next=${encodeURIComponent(next)}`);
+}
+
+/** The pharmacies this person works at. Read afresh on every page, so removing someone takes effect at once. */
+export const getMemberships = cache(async (): Promise<Membership[]> => {
+  const user = await getUser();
+  if (!user) return [];
+  const { data, error } = await (await serverClient())
+    .from('members')
+    .select('role, is_pharmacist, display_name, pharmacies!inner(id, slug, published_at, suspended_at, plans!inner(tier, paid_until), store_profiles!inner(store_name))')
+    // Owners can also see their colleagues, and admins can see everyone.
+    .eq('user_id', user.id)
+    .overrideTypes<Row[], { merge: false }>();
+  if (error) throw new Error(`Could not read your pharmacies: ${error.message}`);
+
+  return data
+    .map(({ role, is_pharmacist, display_name, pharmacies: p }): Membership => ({
+      role,
+      isPharmacist: is_pharmacist,
+      name: display_name,
+      pharmacy: {
+        id: p.id,
+        slug: p.slug,
+        storeName: p.store_profiles.store_name,
+        tier: p.plans.tier,
+        paidUntil: p.plans.paid_until,
+        lapsed: p.plans.paid_until < indianDate(),
+        // Same rule as live_pharmacies() in the database.
+        status: p.suspended_at ? 'suspended' : !p.published_at ? 'draft' : p.plans.paid_until < indianDate(-30) ? 'unpaid' : 'live',
+      },
+    }))
+    .sort((a, b) => a.pharmacy.storeName.localeCompare(b.pharmacy.storeName));
+});
+
+/** Null when there is no such pharmacy or this person doesn't work there. The two look the same on purpose. */
+export const getMembership = async (slug: string) => (await getMemberships()).find((m) => m.pharmacy.slug === slug) ?? null;
+
+export async function isPlatformAdmin() {
+  const user = await getUser();
+  if (!user) return false;
+  const { data } = await (await serverClient()).from('platform_admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  return data !== null;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  role: Role;
+  isPharmacist: boolean;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  /** Last day in India it can be used. */
+  until: string;
+  expired: boolean;
+}
+
+/** Everyone with access, and for an owner the invitations still open. The database returns none to staff. */
+export async function getPeople(pharmacyId: string): Promise<{ people: Person[]; invitations: Invitation[] }> {
+  const db = await serverClient();
+  const [members, invitations] = await Promise.all([
+    db.from('members').select('user_id, display_name, role, is_pharmacist').eq('pharmacy_id', pharmacyId).order('created_at'),
+    db.from('invitations').select('id, email, role, expires_at').eq('pharmacy_id', pharmacyId).is('accepted_at', null).order('created_at'),
+  ]);
+  const error = members.error ?? invitations.error;
+  if (error) throw new Error(`Could not read who has access: ${error.message}`);
+  return {
+    people: (members.data ?? []).map((m) => ({ id: m.user_id, name: m.display_name, role: m.role, isPharmacist: m.is_pharmacist })),
+    invitations: (invitations.data ?? []).map((i) => ({
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      until: new Date(i.expires_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      expired: new Date(i.expires_at) <= new Date(),
+    })),
+  };
+}

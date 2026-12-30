@@ -49,6 +49,9 @@ export function Home() {
               <Link href={`/site/${SAMPLE_SLUG}`} className="btn bg-white/12 text-white hover:bg-white/20">
                 See a sample
               </Link>
+              <Link href="/signin" className="btn text-white hover:bg-white/12">
+                Sign in
+              </Link>
             </div>
           </div>
         </div>

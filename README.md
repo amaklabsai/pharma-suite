@@ -11,10 +11,15 @@ npm install
 npm run dev -- -p 3108
 ```
 
+For sign-in, first copy `.env.example` to `.env.local` and fill in both values. Everything else works without them.
+
 | Address | What it is |
 | --- | --- |
 | `/` | Home, and the pharmacies set up in this browser |
-| `/start` | Set up a pharmacy |
+| `/start` | Try setting up a pharmacy, kept in this browser only |
+| `/signin` | Owners and staff sign in with an emailed code |
+| `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
+| `/pharmacies/<address>` | Its plan, status and people. Owners invite and remove staff, and mark the pharmacist |
 | `/site/<address>` | A pharmacy's public page, with `/medicines`, `/inquiry`, `/order` and `/policies` |
 | `/site/<address>/dashboard` | Its dashboard |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
@@ -30,6 +35,37 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 - Questions open only when a complaints contact is named. Delivery also needs a pharmacist, district, prescription email and return policy.
 - Only an approval signed by the registered pharmacist lets a delivery order through.
 
+## Database
+
+The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in and people use them. Stock, licence details, questions and orders do not yet.
+
+They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file that is already live: add a new one, test it, then apply it.
+
+`npm run test:db` builds them in a throwaway local database and acts as a visitor, staff, an owner, a pharmacist, an admin and another pharmacy's owner, each trying what they should not be able to do. Run it after any change there.
+
+- Every row belongs to one pharmacy, and people see only their own.
+- Load public pages without a session. A signed-in person can't read another pharmacy, even a live one.
+- `missing_details` in the access rules and `missingDetails` in `src/lib/disclosures.ts` are the same list. Change both.
+
+## Sign-in
+
+Someone enters their email, gets a code, and joins every pharmacy that invited that address. An account without an invitation opens nothing. The database decides who can do what; hiding a button is only for convenience.
+
+- `src/middleware.ts` renews the session on `/signin` and `/pharmacies` only. Each page there must call `requireUser` and `getMembership` from `src/lib/access.ts` itself. A layout is not a guard.
+- Signing out affects only that device.
+- Nobody is emailed when they are invited. The owner copies a message and sends it.
+
+Setting up a Supabase project (once):
+
+1. Authentication > Emails > SMTP Settings: connect an email service. A free project can't put a code in its emails without one, and its built-in service sends only to the project's own team.
+2. Authentication > Emails > Templates: put `supabase/templates/sign-in-code.html` in both "Confirm sign up" and "Magic link or OTP", with the subject "Your sign-in code". New people get the first, returning people the second.
+3. Authentication > Sign In / Providers > Email: keep "Confirm email" on.
+4. Sign in to the app once. Then, in the SQL editor, make yourself the first platform admin:
+
+```sql
+insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
+```
+
 ## Not ready for real use
 
-Everything is kept in one browser. There is no server, database, sign-in or password yet, so the dashboard keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
+Stock, licence details, questions and orders are kept in one browser, not in the database. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
