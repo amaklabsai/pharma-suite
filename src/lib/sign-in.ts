@@ -2,7 +2,7 @@ import type { AuthError, PostgrestError } from '@supabase/supabase-js';
 
 /** Where to go after signing in. Anything but our own pages is ignored, so a link can't send someone elsewhere. */
 export const safeNext = (next: unknown) =>
-  typeof next === 'string' && /^\/pharmacies(\/[a-z0-9-]{1,50})?$/.test(next) ? next : '/pharmacies';
+  typeof next === 'string' && /^\/(pharmacies|admin)(\/[a-z0-9-]{1,50})?$/.test(next) ? next : '/pharmacies';
 
 export const NO_CONNECTION = 'We couldn’t reach the server. Check your connection and try again.';
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { JoinPharmacy } from '@/components/account/JoinPharmacy';
 import { PageStatus } from '@/components/account/PageStatus';
 import { Note } from '@/components/ui';
@@ -10,12 +11,16 @@ export const metadata: Metadata = { title: 'Your pharmacies' };
 export default async function PharmaciesPage() {
   const user = await requireUser('/pharmacies');
   const [memberships, admin] = await Promise.all([getMemberships(), isPlatformAdmin()]);
+  if (admin && memberships.length === 0) redirect('/admin');
 
   return (
     <>
       {admin && (
         <Note tone="blue" className="mb-8">
-          You are a platform admin. The page for creating pharmacies and setting plans is not built yet.
+          You are a platform admin.{' '}
+          <Link href="/admin" className="link">
+            Open the admin dashboard
+          </Link>
         </Note>
       )}
       {memberships.length === 0 ? (

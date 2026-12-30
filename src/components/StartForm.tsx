@@ -5,16 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Field, focusFirstError } from '@/components/ui';
 import { createStore } from '@/lib/data/adapter';
-
-/** Kept free for the product's own addresses. */
-const RESERVED = new Set(['www', 'app', 'admin', 'api']);
-
-const toSlug = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 50)
-    .replace(/^-+|-+$/g, '');
+import { RESERVED_SLUGS, toSlug } from '@/lib/slug';
 
 export function StartForm() {
   const router = useRouter();
@@ -28,7 +19,7 @@ export function StartForm() {
     const next: typeof errors = {};
     if (!name.trim()) next.name = 'Enter the name on your signboard.';
     else if (slug.length < 3) next.address = 'Enter at least 3 English letters or numbers.';
-    else if (RESERVED.has(slug)) next.address = 'Choose another address. This one is reserved.';
+    else if (RESERVED_SLUGS.has(slug)) next.address = 'Choose another address. This one is reserved.';
     if (Object.keys(next).length === 0) {
       const result = createStore(slug, name.trim());
       if (result === 'created') return router.push(`/site/${slug}/dashboard`);

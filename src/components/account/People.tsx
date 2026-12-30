@@ -4,7 +4,7 @@ import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { Check, Field, Note, Status, focusFirstError, useToast } from '@/components/ui';
-import type { Invitation, Person } from '@/lib/access';
+import type { Invitation, Person, Role } from '@/lib/access';
 import { formatDateIN } from '@/lib/compliance';
 import { databaseMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
@@ -14,14 +14,18 @@ interface Props {
   storeName: string;
   /** The signed-in person. */
   me: string;
-  isOwner: boolean;
+  /** An admin can remove anyone and invites owners. An owner manages staff. */
+  viewer: 'admin' | 'owner' | 'staff';
   people: Person[];
   invitations: Invitation[];
 }
 
 const ROLE = { owner: 'Owner', staff: 'Staff' } as const;
 
-export function People({ pharmacyId, storeName, me, isOwner, people, invitations }: Props) {
+export function People({ pharmacyId, storeName, me, viewer, people, invitations }: Props) {
+  const isOwner = viewer === 'owner';
+  const invites: Role | null = viewer === 'admin' ? 'owner' : isOwner ? 'staff' : null;
+  const manages = (role: Role) => viewer === 'admin' || (isOwner && role === 'staff');
   const router = useRouter();
   const toast = useToast();
   const [refreshing, startRefresh] = useTransition();
@@ -61,14 +65,14 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return refuse('Enter an email address, like name@example.com.');
     if (invitations.some((i) => i.email === address)) return refuse('This address is already invited. See the list above.');
     const db = browserClient();
-    const sent = await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: address, role: 'staff' }).select('id'), `${address} invited`);
+    const sent = await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: address, role: invites }).select('id'), `${address} invited`);
     if (sent) setEmail('');
   };
 
   const inviteAgain = async (i: Invitation) => {
     const db = browserClient();
     if (await run(db.from('invitations').delete().eq('id', i.id).select('id'), 'Old invitation removed'))
-      await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: i.email, role: 'staff' }).select('id'), `${i.email} invited again`);
+      await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: i.email, role: i.role }).select('id'), `${i.email} invited again`);
   };
 
   const copyMessage = async (i: Invitation) => {
@@ -85,7 +89,11 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
     <section className="mt-14">
       <h2 className="heading">People</h2>
       <p className="mt-1 text-muted">
-        {isOwner ? 'Staff can update stock and answer customers. Only owners change licence details and people.' : 'Only an owner can change who has access.'}
+        {viewer === 'admin'
+          ? 'You invite owners. They invite their own staff.'
+          : isOwner
+            ? 'Staff can update stock and answer customers. Only owners change licence details and people.'
+            : 'Only an owner can change who has access.'}
       </p>
       {problem && (
         <Note tone="bad" role="alert" className="mt-4">
@@ -93,7 +101,8 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
         </Note>
       )}
 
-      <ul className="mt-5 divide-y divide-line border-y border-line">
+      {people.length === 0 && <p className="mt-5 border-y border-line py-4">Nobody has joined yet.</p>}
+      <ul className={people.length > 0 ? 'mt-5 divide-y divide-line border-y border-line' : undefined}>
         {people.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-4">
             <div className="min-w-0 flex-1 basis-64 leading-snug [overflow-wrap:anywhere]">
@@ -121,14 +130,15 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
                 </Check>
               )}
             </div>
-            {isOwner && p.role === 'staff' && (
+            {manages(p.role) && (
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
                 disabled={busy}
                 aria-label={`Remove ${p.name}`}
                 onClick={() => {
-                  if (!window.confirm(`Remove ${p.name}? They lose access to ${storeName} at once.`)) return;
+                  const last = p.role === 'owner' && people.filter((o) => o.role === 'owner').length === 1;
+                  if (!window.confirm(`Remove ${p.name}? They lose access to ${storeName} at once.${last ? ' It will have no owner until you invite one.' : ''}`)) return;
                   void run(
                     browserClient().from('members').delete().eq('pharmacy_id', pharmacyId).eq('user_id', p.id).select('user_id'),
                     `${p.name} removed`
@@ -142,7 +152,7 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
         ))}
       </ul>
 
-      {isOwner && invitations.length > 0 && (
+      {invites && invitations.length > 0 && (
         <>
           <h3 className="mt-10 text-[1.0625rem] font-semibold">Invited, not joined yet</h3>
           <p className="mt-1 text-muted">We don’t email them. Copy the message and send it yourself, for example on WhatsApp.</p>
@@ -161,12 +171,12 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
                       Copy message
                     </button>
                   )}
-                  {i.role === 'staff' && i.expired && (
+                  {manages(i.role) && i.expired && (
                     <button type="button" className="btn btn-soft btn-sm" disabled={busy} aria-label={`Invite ${i.email} again`} onClick={() => void inviteAgain(i)}>
                       Invite again
                     </button>
                   )}
-                  {i.role === 'staff' && (
+                  {manages(i.role) && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
@@ -184,9 +194,9 @@ export function People({ pharmacyId, storeName, me, isOwner, people, invitations
         </>
       )}
 
-      {isOwner && (
+      {invites && (
         <form noValidate onSubmit={(e) => void invite(e)} className="mt-10 max-w-md">
-          <Field label="Invite someone on your staff" error={emailError} hint="They sign in with a code sent to this email.">
+          <Field label={invites === 'owner' ? 'Invite an owner' : 'Invite someone on your staff'} error={emailError} hint="They sign in with a code sent to this email.">
             {(p) => (
               <input
                 {...p}

@@ -20,6 +20,9 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
 | `/pharmacies/<address>` | Its plan, status and people. Owners invite and remove staff, and mark the pharmacist |
+| `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
+| `/admin/new` | Create a pharmacy and invite its owner |
+| `/admin/<address>` | Change its plan, invite or remove people, check its licence details, take its page down, see its history |
 | `/site/<address>` | A pharmacy's public page, with `/medicines`, `/inquiry`, `/order` and `/policies` |
 | `/site/<address>/dashboard` | Its dashboard |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
@@ -51,9 +54,10 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 
 Someone enters their email, gets a code, and joins every pharmacy that invited that address. An account without an invitation opens nothing. The database decides who can do what; hiding a button is only for convenience.
 
-- `src/middleware.ts` renews the session on `/signin` and `/pharmacies` only. Each page there must call `requireUser` and `getMembership` from `src/lib/access.ts` itself. A layout is not a guard.
+- `src/middleware.ts` renews the session on `/signin`, `/pharmacies` and `/admin` only. Each page under `/pharmacies` must call `requireUser` and `getMembership` from `src/lib/access.ts` itself, and each page under `/admin` must call `requireAdmin` from `src/lib/admin.ts`. A layout is not a guard.
 - Signing out affects only that device.
-- Nobody is emailed when they are invited. The owner copies a message and sends it.
+- Nobody is emailed when they are invited. Whoever invited them copies a message and sends it.
+- Admins invite owners, and owners invite staff. Only an admin changes a plan or takes a page down. Admins can't read customers' questions or orders.
 
 Setting up a Supabase project (once):
 

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { PageStatus } from '@/components/account/PageStatus';
 import { People } from '@/components/account/People';
 import { Facts, Note } from '@/components/ui';
-import { getMembership, getMemberships, getPeople, requireUser } from '@/lib/access';
+import { getMembership, getMemberships, getPeople, getTakeDownReason, requireUser } from '@/lib/access';
 import { TIER_LABELS, formatDateIN } from '@/lib/compliance';
 
 export const metadata: Metadata = { title: 'Your pharmacy' };
@@ -31,11 +31,17 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
   }
 
   const { pharmacy: p, role } = membership;
-  const { people, invitations } = await getPeople(p.id);
+  const [{ people, invitations }, takenDown] = await Promise.all([getPeople(p.id), p.status === 'suspended' ? getTakeDownReason(p.id) : null]);
   return (
     <>
       <h1 className="title [overflow-wrap:anywhere]">{p.storeName}</h1>
       <PageStatus status={p.status} className="mt-2" />
+      {takenDown && (
+        <Note tone="bad" className="mt-6 [overflow-wrap:anywhere]">
+          <p>{takenDown}</p>
+          <p>Customers can’t see the page until the platform restores it.</p>
+        </Note>
+      )}
       {p.lapsed && (
         <Note tone="bad" className="mt-6">
           The plan ended on {formatDateIN(p.paidUntil)}. Stock and details can’t be edited until it is renewed.
@@ -52,7 +58,7 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
         ]}
       />
       <Note className="mt-6">Stock, licence details and customer requests will open here once they are connected to your account.</Note>
-      <People pharmacyId={p.id} storeName={p.storeName} me={user.id} isOwner={role === 'owner'} people={people} invitations={invitations} />
+      <People pharmacyId={p.id} storeName={p.storeName} me={user.id} viewer={role} people={people} invitations={invitations} />
     </>
   );
 }

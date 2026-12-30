@@ -337,3 +337,13 @@ test('nothing else is open: every table has row rules, and only the listed funct
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
 });
+
+test('an admin reads what was done at a pharmacy, but nothing about its customers', async () => {
+  const kinds = async (who) => (await rows(who, 'select distinct entity_type k from public.activity_log where pharmacy_id = $1', [B])).map((r) => r.k);
+  const own = await kinds(U.ownerB);
+  assert.ok(own.includes('inquiry') || own.includes('rx_order'), 'there is something to hide');
+  const seen = await kinds(U.admin);
+  assert.ok(seen.includes('tier') && seen.includes('store') && seen.includes('people'));
+  assert.ok(!seen.includes('inquiry') && !seen.includes('rx_order'));
+  assert.equal(await count(U.stranger, 'activity_log'), 0);
+});

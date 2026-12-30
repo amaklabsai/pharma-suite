@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { PharmacyList } from '@/components/admin/PharmacyList';
+import { Empty, Note } from '@/components/ui';
+import { listPharmacies, requireAdmin } from '@/lib/admin';
+import { countLabel, formatCount } from '@/lib/compliance';
+
+export const metadata: Metadata = { title: 'Admin' };
+
+export default async function AdminPage() {
+  await requireAdmin('/admin');
+  const { rows, total } = await listPharmacies();
+  const create = (
+    <Link href="/admin/new" className="btn btn-primary">
+      Create a pharmacy
+    </Link>
+  );
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div>
+          <h1 className="title">Pharmacies</h1>
+          {total > 0 && <p className="mt-1.5 text-muted">{countLabel(total, 'pharmacy', 'pharmacies')} in all.</p>}
+        </div>
+        {total > 0 && create}
+      </div>
+      {total > rows.length && (
+        <Note tone="warn" className="mt-6">
+          Only the newest {formatCount(rows.length)} are shown and searched.
+        </Note>
+      )}
+      {total === 0 ? (
+        <div className="mt-8">
+          <Empty title="No pharmacies yet" action={create}>
+            Create one and invite its owner. Its page stays a draft until the owner completes it.
+          </Empty>
+        </div>
+      ) : (
+        <PharmacyList rows={rows} />
+      )}
+    </>
+  );
+}

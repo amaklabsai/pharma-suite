@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
+import { indianDate, pageState, toIndianDate, type PageState } from './plan-dates';
 import { supabaseConfig } from './supabase/config';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -20,7 +21,7 @@ export interface Membership {
     paidUntil: string;
     /** The last paid day has passed, so nothing can be edited. */
     lapsed: boolean;
-    status: 'live' | 'draft' | 'suspended' | 'unpaid';
+    status: PageState;
   };
 }
 
@@ -37,10 +38,6 @@ interface Row {
     store_profiles: { store_name: string };
   };
 }
-
-/** The day in India, shifted if asked. The server's own clock may be on another day. */
-const indianDate = (shift = 0) =>
-  new Date(Date.now() + shift * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 /** Who is signed in, checked by signature. Null for a visitor. */
 export const getUser = cache(async () => {
@@ -77,8 +74,7 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
         tier: p.plans.tier,
         paidUntil: p.plans.paid_until,
         lapsed: p.plans.paid_until < indianDate(),
-        // Same rule as live_pharmacies() in the database.
-        status: p.suspended_at ? 'suspended' : !p.published_at ? 'draft' : p.plans.paid_until < indianDate(-30) ? 'unpaid' : 'live',
+        status: pageState(p.published_at, p.suspended_at, p.plans.paid_until),
       },
     }))
     .sort((a, b) => a.pharmacy.storeName.localeCompare(b.pharmacy.storeName));
@@ -110,7 +106,7 @@ export interface Invitation {
   expired: boolean;
 }
 
-/** Everyone with access, and for an owner the invitations still open. The database returns none to staff. */
+/** Everyone with access, and for an owner or admin the invitations still open. The database returns none to staff. */
 export async function getPeople(pharmacyId: string): Promise<{ people: Person[]; invitations: Invitation[] }> {
   const db = await serverClient();
   const [members, invitations] = await Promise.all([
@@ -125,8 +121,22 @@ export async function getPeople(pharmacyId: string): Promise<{ people: Person[];
       id: i.id,
       email: i.email,
       role: i.role,
-      until: new Date(i.expires_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      until: toIndianDate(i.expires_at),
       expired: new Date(i.expires_at) <= new Date(),
     })),
   };
+}
+
+/** Why the platform took the page down, in the words saved with it. */
+export async function getTakeDownReason(pharmacyId: string): Promise<string> {
+  const { data, error } = await (await serverClient())
+    .from('activity_log')
+    .select('summary')
+    .eq('pharmacy_id', pharmacyId)
+    .eq('action', 'SUSPENDED')
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read why the page is down: ${error.message}`);
+  return data?.summary ?? 'Page taken down by the platform.';
 }

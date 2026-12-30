@@ -1,14 +1,14 @@
 import { Status, type Tone } from '@/components/ui';
-import type { Membership } from '@/lib/access';
+import type { PageState } from '@/lib/plan-dates';
 
-const STATUS: Record<Membership['pharmacy']['status'], [Tone, string]> = {
+const STATUS: Record<PageState, [Tone, string]> = {
   live: ['ok', 'Page is live'],
   draft: ['warn', 'Draft, not public yet'],
   suspended: ['bad', 'Taken down by the platform'],
   unpaid: ['bad', 'Hidden, the plan has ended'],
 };
 
-export function PageStatus({ status, className }: { status: Membership['pharmacy']['status']; className?: string }) {
+export function PageStatus({ status, className }: { status: PageState; className?: string }) {
   const [tone, text] = STATUS[status];
   return (
     <Status tone={tone} className={className}>

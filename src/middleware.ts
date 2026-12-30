@@ -26,4 +26,4 @@ export async function middleware(request: NextRequest) {
 }
 
 // Public pages are left out on purpose: they never need a session.
-export const config = { matcher: ['/signin', '/pharmacies/:path*'] };
+export const config = { matcher: ['/signin', '/pharmacies/:path*', '/admin/:path*'] };

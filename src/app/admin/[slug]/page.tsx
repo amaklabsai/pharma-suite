@@ -1,0 +1,117 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { PageStatus } from '@/components/account/PageStatus';
+import { People } from '@/components/account/People';
+import { PlanForm } from '@/components/admin/PlanForm';
+import { TakeDown } from '@/components/admin/TakeDown';
+import { Facts, Note } from '@/components/ui';
+import { getPeople, getTakeDownReason } from '@/lib/access';
+import { getHistory, getPharmacy, requireAdmin } from '@/lib/admin';
+import { formatDateIN } from '@/lib/compliance';
+import { NOT_PROVIDED } from '@/lib/disclosures';
+import { indianDate, toIndianDate } from '@/lib/plan-dates';
+
+export const metadata: Metadata = { title: 'Manage a pharmacy' };
+
+export default async function AdminPharmacyPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const user = await requireAdmin(`/admin/${slug}`);
+  const p = await getPharmacy(slug);
+  const back = (
+    <Link href="/admin" className="link">
+      All pharmacies
+    </Link>
+  );
+  if (!p) {
+    return (
+      <>
+        {back}
+        <h1 className="title mt-4">There is no pharmacy at this address</h1>
+      </>
+    );
+  }
+
+  const [{ people, invitations }, history, takenDown] = await Promise.all([
+    getPeople(p.id),
+    getHistory(p.id),
+    p.suspended_at ? getTakeDownReason(p.id) : null,
+  ]);
+  const s = p.store_profiles;
+  const given = (value: string | null) => value?.trim() || <span className="font-normal text-muted">{NOT_PROVIDED}</span>;
+  return (
+    <div className="mx-auto max-w-3xl">
+      {back}
+      <h1 className="title mt-4 [overflow-wrap:anywhere]">{s.store_name}</h1>
+      <PageStatus status={p.page} className="mt-2" />
+      {takenDown && (
+        <Note tone="bad" className="mt-6 [overflow-wrap:anywhere]">
+          {takenDown}
+        </Note>
+      )}
+      <Facts
+        className="mt-6 border-y border-line"
+        items={[
+          ['Web address', `/site/${p.slug}`],
+          ['Created', formatDateIN(toIndianDate(p.created_at))],
+          ['Published', p.published_at ? formatDateIN(toIndianDate(p.published_at)) : 'Not yet'],
+        ]}
+      />
+
+      <section className="mt-14">
+        <h2 className="heading">Plan</h2>
+        {p.daysLeft === null && (
+          <Note tone="bad" className="mt-4">
+            The plan ended on {formatDateIN(p.plans.paid_until)}. The pharmacy can’t edit until you renew it.
+          </Note>
+        )}
+        {/* Keyed so the form starts again from what was really saved. */}
+        <PlanForm
+          key={`${p.plans.tier} ${p.plans.paid_until}`}
+          pharmacyId={p.id}
+          saved={{ tier: p.plans.tier, paidUntil: p.plans.paid_until }}
+          today={indianDate()}
+        />
+      </section>
+
+      <People pharmacyId={p.id} storeName={s.store_name} me={user.id} viewer="admin" people={people} invitations={invitations} />
+
+      <section className="mt-14">
+        <h2 className="heading">Licence to check</h2>
+        <p className="mt-1 text-muted">Typed in by the owner. Compare it with a copy of the licence.</p>
+        <Facts
+          className="mt-4 border-y border-line"
+          items={[
+            ['Title on the licence', given(s.licence_title)],
+            ['Form 20', given(s.form_20_number)],
+            ['Form 21', given(s.form_21_number)],
+            ['Licence holder', given(s.licence_holder_name)],
+            ['Licensing authority', given(s.licensing_authority)],
+            ['Address', given([s.premises_address, s.revenue_district].filter((v) => v.trim()).join(', '))],
+            ['Pharmacist', given(p.pharmacists.full_name)],
+            ['Pharmacist’s registration', given(p.pharmacists.registration_number)],
+            ['Registration valid until', p.pharmacists.registration_valid_upto ? formatDateIN(p.pharmacists.registration_valid_upto) : given(null)],
+            ['Phone', given(s.phone)],
+            ['Email', given(s.email)],
+          ]}
+        />
+      </section>
+
+      <TakeDown key={String(p.suspended_at)} pharmacyId={p.id} suspended={p.suspended_at !== null} />
+
+      <section className="mt-14">
+        <h2 className="heading">History</h2>
+        <p className="mt-1 text-muted">The last 10 things done at this pharmacy.</p>
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {history.map((e) => (
+            <li key={e.id} className="py-3 leading-snug [overflow-wrap:anywhere]">
+              <p>{e.what}</p>
+              <p className="text-[0.9375rem] text-muted">
+                {e.who}, {formatDateIN(e.day)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
