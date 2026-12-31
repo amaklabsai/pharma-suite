@@ -40,6 +40,10 @@ export type MedicineRow = Record<string, Value>;
 
 export const MEDICINE_SELECT = ['id', 'is_imported', 'updated_at', ...Object.values(MEDICINE_COLUMNS)].join(', ');
 
+/** Kept from visitors: how many are left, trade prices, and the mark on banned combinations, which they never see at all. */
+const PRIVATE = new Set<string>(['quantity_available', 'ptr', 'ptc', 'is_banned_fdc']);
+export const PUBLIC_MEDICINE_COLUMNS = ['id', 'is_imported', ...Object.values(MEDICINE_COLUMNS)].filter((c) => !PRIVATE.has(c));
+
 /** The app writes "not given" as 0 for these, and the database as null. */
 const ZERO_MEANS_BLANK = new Set<string>(['quantityAvailable', 'priorPrice30d', 'sellingPrice', 'ptr', 'ptc'] satisfies Key[]);
 
@@ -49,8 +53,9 @@ function toColumn(key: string, value: Value): Value {
   return value.trim() || (key === 'bestBeforeDate' ? null : '');
 }
 
-function toField(key: string, value: Value): Value {
-  if (value !== null) return value;
+function toField(key: string, value: Value | undefined): Value {
+  // Undefined when a visitor asked, because some columns are kept from them.
+  if (value !== null && value !== undefined) return value;
   return ZERO_MEANS_BLANK.has(key) ? 0 : key === 'bestBeforeDate' ? '' : null;
 }
 
@@ -61,6 +66,19 @@ export const toMedicine = (row: MedicineRow) =>
     updatedAt: row.updated_at,
     ...Object.fromEntries(Object.entries(MEDICINE_COLUMNS).map(([key, column]) => [key, toField(key, row[column])])),
   }) as unknown as MedicineItem;
+
+/** A public stock list as it travels to the browser. Naming the columns once makes a long list far smaller. */
+export interface PackedStock {
+  columns: string[];
+  rows: Value[][];
+}
+
+export function packStock(rows: MedicineRow[]): PackedStock {
+  const columns = [...PUBLIC_MEDICINE_COLUMNS, 'ptr', 'ptc'];
+  return { columns, rows: rows.map((row) => columns.map((c) => row[c] ?? null)) };
+}
+
+export const unpackStock = ({ columns, rows }: PackedStock) => rows.map((row) => toMedicine(Object.fromEntries(columns.map((c, i) => [c, row[i]]))));
 
 /** Only what differs from the saved medicine, so two people changing different things don't undo each other. All of it for a new one. */
 export function changedColumns(next: MedicineItem, saved?: MedicineItem): MedicineRow {

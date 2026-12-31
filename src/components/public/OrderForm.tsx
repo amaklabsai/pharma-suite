@@ -20,7 +20,7 @@ interface CartLine {
 const maxQuantity = (m: MedicineItem) => (m.quantityAvailable > 0 ? Math.min(m.quantityAvailable, 50) : 10);
 
 export function OrderForm({ addId }: { addId: string | null }) {
-  const { hydrated, dataVersion, delivers, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
+  const { hydrated, live, dataVersion, delivers, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
   const [cart, setCart] = useState<{ id: string; quantity: number }[]>([]);
   const [form, setForm] = useState({
     submittedFor: 'self' as SubmittedFor,
@@ -65,7 +65,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
     [cart, medicines]
   );
 
-  if (hydrated && !delivers && !placed) {
+  if ((hydrated || live) && !delivers && !placed) {
     return (
       <TierGate tier="pro" title="Home delivery">
         {null}

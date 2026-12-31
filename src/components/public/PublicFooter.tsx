@@ -11,7 +11,7 @@ import { telHref } from '@/lib/labels';
 
 export function PublicFooter() {
   const pathname = usePathname();
-  const { storeProfile: s, isSample, answers, delivers, path } = useApp();
+  const { storeProfile: s, isSample, live, answers, delivers, path } = useApp();
   if (pathname.startsWith(path('/dashboard')) || pathname.startsWith(path('/print'))) return null;
 
   const address = fullAddress(s);
@@ -38,7 +38,8 @@ export function PublicFooter() {
                 ...(delivers ? [{ href: '/order', label: 'Home delivery' }] : []),
                 ...(answers ? [{ href: '/inquiry', label: 'Ask a question' }] : []),
                 { href: '/policies', label: 'Privacy, returns and complaints' },
-                { href: '/print/qr-standee', label: 'Counter QR sign' },
+                // A printed sign lasts for years, so live pages get it once their web address is final.
+                ...(live ? [] : [{ href: '/print/qr-standee', label: 'Counter QR sign' }]),
                 { href: '/dashboard', label: 'Store sign in' },
               ].map((l) => (
                 <li key={l.href}>

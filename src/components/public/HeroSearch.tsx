@@ -15,7 +15,7 @@ const SHOWN = 4;
 /** Stock search that answers in place. Enter, or the last row, opens the full list. */
 export function HeroSearch({ onOpen }: { onOpen: (m: MedicineItem) => void }) {
   const router = useRouter();
-  const { medicines, storeProfile: s, path } = useApp();
+  const { stock, medicines, storeProfile: s, path } = useApp();
   const [text, setText] = useState('');
   const query = useDeferredValue(text.trim().toLowerCase());
 
@@ -60,12 +60,16 @@ export function HeroSearch({ onOpen }: { onOpen: (m: MedicineItem) => void }) {
       </button>
 
       <p role="status" className="sr-only">
-        {query.length >= 2 && countLabel(found.length, 'medicine')}
+        {query.length >= 2 && stock === 'ready' && countLabel(found.length, 'medicine')}
       </p>
 
       {query.length >= 2 && (
         <div className="absolute inset-x-0 top-full z-20 mt-2 rounded-[18px] bg-white p-2 shadow-[0_20px_48px_rgb(6_24_66/0.34)]">
-          {found.length === 0 ? (
+          {stock === 'loading' ? (
+            <p className="px-3 py-3">Loading the stock list…</p>
+          ) : stock === 'failed' ? (
+            <p className="px-3 py-3 [overflow-wrap:anywhere]">We couldn’t load the stock list. Reload the page, or {callOrVisit(s.phone)}.</p>
+          ) : found.length === 0 ? (
             <p className="px-3 py-3 [overflow-wrap:anywhere]">
               No match for “{text.trim()}”. Try the salt name on the strip, or {callOrVisit(s.phone)}.
             </p>

@@ -51,7 +51,16 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
       <Facts
         className="mt-6 border-y border-line"
         items={[
-          ['Web address', `/site/${p.slug}`],
+          [
+            'Web address',
+            p.page === 'live' ? (
+              <Link key="a" href={`/site/${p.slug}`} className="link">
+                {`/site/${p.slug}`}
+              </Link>
+            ) : (
+              `/site/${p.slug}`
+            ),
+          ],
           ['Created', formatDateIN(toIndianDate(p.created_at))],
           ['Published', p.published_at ? formatDateIN(toIndianDate(p.published_at)) : 'Not yet'],
         ]}

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { NoAccess } from '@/components/account/NoAccess';
 import { People } from '@/components/account/People';
 import { PharmacyShell } from '@/components/account/PharmacyShell';
@@ -55,7 +56,16 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
         items={[
           ['Package', TIER_LABELS[p.tier].name],
           ['Paid until', formatDateIN(p.paidUntil)],
-          ['Web address', `/site/${p.slug}`],
+          [
+            'Web address',
+            p.status === 'live' ? (
+              <Link key="a" href={`/site/${p.slug}`} className="link">
+                {`/site/${p.slug}`}
+              </Link>
+            ) : (
+              `/site/${p.slug}`
+            ),
+          ],
           ['Your role', role === 'owner' ? 'Owner' : 'Staff'],
         ]}
       />

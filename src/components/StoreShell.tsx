@@ -3,14 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AppProvider, useApp } from './AppProvider';
+import { AppProvider, useApp, type LivePharmacy } from './AppProvider';
 import { StoreLink } from './StoreLink';
 import { PublicFooter } from './public/PublicFooter';
 import { PublicHeader } from './public/PublicHeader';
 
-export function StoreShell({ slug, children }: { slug: string; children: React.ReactNode }) {
+export function StoreShell({ slug, live, children }: { slug: string; live: LivePharmacy | null; children: React.ReactNode }) {
   return (
-    <AppProvider key={slug} slug={slug}>
+    <AppProvider key={slug} slug={slug} live={live}>
       <Frame>{children}</Frame>
     </AppProvider>
   );
@@ -18,21 +18,21 @@ export function StoreShell({ slug, children }: { slug: string; children: React.R
 
 function Frame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { hydrated, found, isSample, missing, saveFailed, path } = useApp();
+  const { hydrated, live, found, isSample, missing, saveFailed, path } = useApp();
 
   if (hydrated && !found) {
     return (
       <main id="main" className="wrap max-w-2xl! flex-1 py-20 sm:py-28">
-        <h1 className="title">There is no pharmacy at this address</h1>
-        <p className="mt-3 text-lg text-muted">Check the spelling. Pharmacies set up in another browser don’t show here yet.</p>
+        <h1 className="title">There is no pharmacy page at this address</h1>
+        <p className="mt-3 text-lg text-muted">Check the spelling. The pharmacy may not have published its page yet, or may have taken it down.</p>
         <Link href="/" className="btn btn-primary mt-7">
-          See all pharmacies
+          Go to the home page
         </Link>
       </main>
     );
   }
-  // The sample can be drawn at once. Any other pharmacy waits for its own details, so blanks never flash up as facts.
-  if (!hydrated && !isSample) {
+  // The sample and live pages come with their details. A pharmacy kept in this browser waits for its own, so blanks never flash up as facts.
+  if (!hydrated && !isSample && !live) {
     return (
       <main id="main" className="wrap flex-1 pt-24" aria-busy="true">
         <div className="skeleton h-10 w-2/3" />

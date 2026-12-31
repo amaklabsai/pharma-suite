@@ -14,7 +14,7 @@ import { MedicineSheet } from './MedicineSheet';
 type Sort = 'name' | 'price_up' | 'price_down' | 'origin';
 
 export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string }) {
-  const { hydrated, dataVersion, storeProfile: s, medicines } = useApp();
+  const { hydrated, stock, dataVersion, storeProfile: s, medicines } = useApp();
   const [search, setSearch] = useState(initialQuery);
   const [category, setCategory] = useState<'all' | MedicineCategory>('all');
   const [schedule, setSchedule] = useState<'all' | ScheduleClass>('all');
@@ -188,13 +188,15 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
             <Check checked={inStockOnly} onChange={setInStockOnly}>
               Hide out of stock
             </Check>
-            <Check checked={showTradePrices} onChange={setShowTradePrices}>
-              Show PTR and PTC prices
-            </Check>
+            {(showTradePrices || listed.some((m) => m.ptr > 0 || m.ptc > 0)) && (
+              <Check checked={showTradePrices} onChange={setShowTradePrices}>
+                Show PTR and PTC prices
+              </Check>
+            )}
           </div>
         </div>
 
-        {!hydrated ? (
+        {stock === 'loading' ? (
           <div aria-hidden="true" className="mt-8 space-y-8">
             {Array.from({ length: 7 }, (_, i) => (
               <div key={i} className="flex justify-between gap-8 pl-5">
@@ -205,6 +207,19 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
                 <div className="skeleton h-5 w-20" />
               </div>
             ))}
+          </div>
+        ) : stock === 'failed' ? (
+          <div className="mt-8">
+            <Empty
+              title="We couldn’t load the stock list"
+              action={
+                <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+                  Try again
+                </button>
+              }
+            >
+              Check your connection. You can also {callOrVisit(s.phone)}.
+            </Empty>
           </div>
         ) : listed.length === 0 ? (
           <div className="mt-8">

@@ -24,10 +24,19 @@ import {
 } from '@/lib/data/adapter';
 import { DATA_MODE_EVENT, getDataMode } from '@/lib/data/data-mode';
 import { hasTier } from '@/lib/compliance';
+import { unpackStock, type PackedStock } from '@/lib/medicines';
+import type { PublicPharmacy } from '@/lib/public-pharmacy';
 import { contactGaps, deliveryGaps, missingDetails, pharmacistActor, type Gap } from '@/lib/disclosures';
 
+/** A published pharmacy from the database. Its stock follows after the rest of the page, or null if that failed. */
+export type LivePharmacy = PublicPharmacy & { stock: Promise<PackedStock | null> };
+
 interface AppContextValue {
+  /** Running in the browser, with this pharmacy's own details. */
   hydrated: boolean;
+  /** From the database, so visitors can only read it. The others are kept in this browser. */
+  live: boolean;
+  stock: 'loading' | 'ready' | 'failed';
   /** Changes when the whole dataset is swapped; key form state on it so drafts never go stale. */
   dataVersion: number;
   /** False when no pharmacy has this address. */
@@ -77,17 +86,35 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ slug, children }: { slug: string; children: React.ReactNode }) {
+export function AppProvider({ slug, live, children }: { slug: string; live: LivePharmacy | null; children: React.ReactNode }) {
   const isSample = slug === SAMPLE_SLUG;
-  const [state, setState] = useState<AppStateSnapshot>(() => startingSnapshot(slug));
+  const [state, setState] = useState<AppStateSnapshot>(() => ({
+    ...startingSnapshot(slug),
+    ...(live && { packageTier: live.tier, storeProfile: live.store, pharmacistProfile: live.pharmacist }),
+  }));
   const [found, setFound] = useState(true);
   const [saveFailed, setSaveFailed] = useState(false);
   const changed = useRef(false);
   const [hydrated, setHydrated] = useState(false);
+  const [stock, setStock] = useState<AppContextValue['stock']>('loading');
   const [dataVersion, setDataVersion] = useState(0);
   const [adminActor, setAdminActor] = useState('');
 
   useEffect(() => {
+    if (live) {
+      setHydrated(true);
+      let current = true;
+      const show = (packed: PackedStock | null) => {
+        if (!current) return;
+        if (packed) setState((prev) => ({ ...prev, medicines: unpackStock(packed) }));
+        setStock(packed ? 'ready' : 'failed');
+      };
+      // It also fails when the connection drops part of the way through the page.
+      live.stock.then(show, () => show(null));
+      return () => {
+        current = false;
+      };
+    }
     const load = async () => {
       // The usual path stays synchronous so the first paint is not delayed.
       const next = getDataMode() === 'demo' ? loadStore(slug) : ((await loadFixtureState(slug)) ?? loadStore(slug));
@@ -96,11 +123,12 @@ export function AppProvider({ slug, children }: { slug: string; children: React.
       if (next) setState(next);
       setDataVersion((v) => v + 1);
       setHydrated(true);
+      setStock('ready');
     };
     void load();
     window.addEventListener(DATA_MODE_EVENT, load);
     return () => window.removeEventListener(DATA_MODE_EVENT, load);
-  }, [slug]);
+  }, [slug, live]);
 
   useEffect(() => {
     if (!changed.current) return;
@@ -496,8 +524,13 @@ export function AppProvider({ slug, children }: { slug: string; children: React.
   }, []);
 
   const { storeProfile, pharmacistProfile, medicines, packageTier } = state;
-  const missing = useMemo(() => missingDetails(storeProfile, pharmacistProfile, medicines.length), [storeProfile, pharmacistProfile, medicines]);
-  const reachable = contactGaps(storeProfile).length === 0;
+  // The database doesn't publish a page with anything missing.
+  const missing = useMemo(
+    () => (live ? [] : missingDetails(storeProfile, pharmacistProfile, medicines.length)),
+    [live, storeProfile, pharmacistProfile, medicines]
+  );
+  // Questions and orders are still kept in the browser. On a live page they would never reach the pharmacy.
+  const reachable = !live && contactGaps(storeProfile).length === 0;
   const answers = hasTier(packageTier, 'growth') && reachable;
   const delivers = hasTier(packageTier, 'pro') && reachable && deliveryGaps(storeProfile, pharmacistProfile).length === 0;
 
@@ -505,6 +538,8 @@ export function AppProvider({ slug, children }: { slug: string; children: React.
     <AppContext.Provider
       value={{
         hydrated,
+        live: live !== null,
+        stock,
         dataVersion,
         found,
         isSample,

@@ -5,31 +5,12 @@ import { useRouter } from 'next/navigation';
 import { Stock } from '@/components/dashboard/Stock';
 import { Empty } from '@/components/ui';
 import { MEDICINE_SELECT, brokenRule, changedColumns, toMedicine, type MedicineRow } from '@/lib/medicines';
+import { readMedicines } from '@/lib/read-medicines';
 import { saveMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
 import type { MedicineItem } from '@/lib/types';
 
 const message = (error: Parameters<typeof saveMessage>[0]) => brokenRule(error.message) ?? saveMessage(error);
-
-/** The API returns at most 1,000 rows at a time, so a long list comes in parts. Null when any part fails. */
-async function readList(pharmacyId: string): Promise<MedicineItem[] | null> {
-  const items: MedicineItem[] = [];
-  let total: number | null = null;
-  for (;;) {
-    let query = browserClient()
-      .from('medicines')
-      .select(MEDICINE_SELECT, total === null ? { count: 'exact' } : undefined)
-      .eq('pharmacy_id', pharmacyId)
-      .order('id')
-      .limit(1000);
-    if (items.length > 0) query = query.gt('id', items[items.length - 1].id);
-    const { data, error, count } = await query.overrideTypes<MedicineRow[], { merge: false }>();
-    if (error) return null;
-    total ??= count ?? 0;
-    items.push(...data.map(toMedicine));
-    if (data.length === 0 || items.length >= total) return items;
-  }
-}
 
 interface Props {
   pharmacyId: string;
@@ -53,10 +34,9 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked }: Prop
   }, []);
   const load = useCallback(async () => {
     setFailed(false);
-    const list = await readList(pharmacyId);
-    if (list) show(list);
+    const rows = await readMedicines(browserClient(), pharmacyId, MEDICINE_SELECT);
+    if (rows) show(rows.map(toMedicine));
     else setFailed(true);
-    return list !== null;
   }, [pharmacyId, show]);
 
   useEffect(() => void load(), [load]);

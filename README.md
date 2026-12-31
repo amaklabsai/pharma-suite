@@ -26,7 +26,7 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
 | `/admin/new` | Create a pharmacy and invite its owner |
 | `/admin/<address>` | Change its plan, invite or remove people, check its licence details, take its page down, see its history |
-| `/site/<address>` | A pharmacy's public page, with `/medicines`, `/inquiry`, `/order` and `/policies` |
+| `/site/<address>` | A published pharmacy's public page, with `/medicines` and `/policies`. `/inquiry` and `/order` open only on the sample and on pharmacies kept in the browser |
 | `/site/<address>/dashboard` | The browser-only dashboard, until every part of it is in the database |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
 
@@ -43,14 +43,16 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 
 ## Database
 
-The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, stock and publishing use them. Questions, orders and the public page do not yet.
+The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, stock, publishing and the public page use them. Questions and orders do not yet.
 
 They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file that is already live: add a new one, test it, then apply it.
 
 `npm run test:db` builds them in a throwaway local database and acts as a visitor, staff, an owner, a pharmacist, an admin and another pharmacy's owner, each trying what they should not be able to do. Run it after any change there.
 
 - Every row belongs to one pharmacy, and people see only their own.
-- Load public pages without a session. A signed-in person can't read another pharmacy, even a live one.
+- Load public pages without a session, through `src/lib/public-pharmacy.ts`. A signed-in person can't read another pharmacy, even a live one.
+- A draft, a page taken down and an address nobody uses all look the same to a visitor.
+- The public page's details arrive first and its stock follows in the same response. `PUBLIC_MEDICINE_COLUMNS` lists what visitors may read; a test compares it with the access rules.
 - `missing_details` in the access rules and `missingDetails` in `src/lib/disclosures.ts` are the same list. Change both; a test compares them.
 - `src/lib/details.ts` maps the form fields to their columns. A refused save changes no rows and gives no error, so check the rows that come back.
 - `src/lib/medicines.ts` does the same for stock, and puts the database's stock rules into plain words. A test checks that no column or rule is left out.
@@ -79,4 +81,4 @@ insert into public.platform_admins (user_id) select id from auth.users where ema
 
 ## Not ready for real use
 
-Questions and orders are kept in one browser, not in the database. A pharmacy in the database can be published, but its public page doesn't show its saved details or stock yet, so don't give anyone the address. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
+Questions and orders are kept in one browser, not in the database, so a published pharmacy's page doesn't offer them yet. It doesn't offer the counter sign either, until its web address is final. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. For a published pharmacy that address leads to its real dashboard. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.

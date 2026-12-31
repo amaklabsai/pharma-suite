@@ -14,7 +14,7 @@ import { ConsentNotice, SubmittedForField } from './ConsentNotice';
 type Topic = 'availability' | 'complaint';
 
 export function InquiryForm({ about, initialTopic }: { about: string; initialTopic: Topic }) {
-  const { hydrated, answers, inquiries, storeProfile: s, submitInquiry } = useApp();
+  const { hydrated, live, answers, inquiries, storeProfile: s, submitInquiry } = useApp();
   const empty = {
     submittedFor: 'self' as SubmittedFor,
     patientName: '',
@@ -38,7 +38,7 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
     receiptHeading.current?.focus({ preventScroll: true });
   }, [receipt]);
 
-  if (hydrated && !answers && !receipt) {
+  if ((hydrated || live) && !answers && !receipt) {
     return (
       <>
         <TierGate tier="growth" title="Asking a question">

@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow } from '../../src/lib/details.ts';
 import { parseMedicineCsv } from '../../src/lib/csv.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
-import { MEDICINE_COLUMNS, brokenRule, changedColumns, toMedicine } from '../../src/lib/medicines.ts';
+import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
 
 const U = Object.fromEntries(
@@ -88,6 +88,17 @@ test('visitors never see private columns or tables', async () => {
   await refused(db.as(null, 'select stock_confirmed_by from public.store_profiles'), DENIED);
   await refused(db.as(null, 'select paid_until from public.plans'), DENIED);
   for (const t of ['members', 'invitations', 'platform_admins', 'inquiries', 'rx_orders', 'activity_log']) await refused(db.as(null, `select * from public.${t}`), DENIED);
+});
+
+test('the public page asks only for what visitors may read, and shows a medicine as it was saved', async () => {
+  await rows(null, `select ${Object.values(STORE_COLUMNS)}, stock_last_updated_at, dark_pattern_audit_state, dark_pattern_audit_completed_at from public.store_profiles`);
+  await rows(null, `select ${Object.values(PHARMACIST_COLUMNS)}, photo_path from public.pharmacists`);
+  const [row] = await rows(null, `select ${PUBLIC_MEDICINE_COLUMNS} from public.medicines where id = $1`, [med.rx]);
+  const [saved] = (await db.system('select * from public.medicines where id = $1', [med.rx])).rows;
+  const [shown] = unpackStock(packStock([row]));
+  const { updatedAt, isBannedFdc, ...expected } = toMedicine(saved);
+  assert.deepEqual({ ...shown, updatedAt, isBannedFdc }, { ...expected, updatedAt, isBannedFdc });
+  assert.ok(!shown.isBannedFdc);
 });
 
 test('visitors cannot write to any table', async () => {
