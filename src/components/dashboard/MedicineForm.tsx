@@ -5,7 +5,9 @@ import { Sheet } from '@/components/Sheet';
 import { Check, Field, Note, NumberInput, Status, focusFirstError, useToast } from '@/components/ui';
 import { validateMedicineItem } from '@/lib/compliance';
 import { CATEGORY_LABEL, SCHEDULE_LABEL, STOCK_LABEL, issueText } from '@/lib/labels';
+import { fillFrom, h1Salt } from '@/lib/medicine-list';
 import type { MedicineCategory, MedicineItem, ScheduleClass, StockStatus } from '@/lib/types';
+import { BrandInput } from './BrandInput';
 import type { StockStore } from './stock-store';
 
 // Nothing is chosen in advance: a wrong schedule or stock status is worse than an empty box.
@@ -56,6 +58,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [problem, setProblem] = useState('');
+  const [filled, setFilled] = useState(false);
 
   const update = (patch: Partial<MedicineItem>) => {
     setM((prev) => ({ ...prev, ...patch }));
@@ -69,6 +72,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
   };
 
   const issues = m.brandName || m.genericName ? validateMedicineItem(m) : [];
+  const h1 = m.scheduleClass === 'H1' ? null : h1Salt(m.genericName, m.dosageForm);
   const blocking = issues.filter((i) => i.severity === 'error' && !(i.category === 'BANNED_FDC' && m.isBannedFdc));
 
   /** Keeps the form open, with everything typed, when it could not be saved. */
@@ -180,8 +184,31 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
         )}
 
         <Group title="Medicine">
-          {text('brandName', 'Brand name', { wide: true })}
-          {text('genericName', 'Salt or generic name', { wide: true })}
+          <Field
+            label="Brand name"
+            hint={filled ? 'We filled in the salt, company, form and strength. Check them against the pack.' : 'Type 3 letters to choose from medicines sold in India.'}
+            error={errors.brandName}
+            className="sm:col-span-2"
+          >
+            {(p) => (
+              <BrandInput
+                control={p}
+                value={m.brandName}
+                suggest={store.suggest}
+                credit={store.suggestCredit}
+                onChange={(brandName) => {
+                  update({ brandName });
+                  setFilled(false);
+                }}
+                onPick={(medicine) => {
+                  // A pregabalin brand chosen by mistake must not leave its rule on the next one.
+                  update({ ...(m.isPregabalin && { isPregabalin: false, scheduleClass: '' as ScheduleClass }), ...fillFrom(medicine) });
+                  setFilled(true);
+                }}
+              />
+            )}
+          </Field>
+          {text('genericName', 'Salt or generic name', { wide: true, max: 300 })}
           {text('manufacturer', 'Company', { wide: true })}
           {text('skuCode', 'Your code', { max: 40 })}
           {text('dosageForm', 'Form', { optional: true, max: 100, hint: 'For example Tablet or Syrup' })}
@@ -201,7 +228,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
               </select>
             )}
           </Field>
-          <Field label="Sale rule" error={errors.scheduleClass}>
+          <Field label="Sale rule" hint={h1 && `Schedule H1 covers ${h1}. Check the pack.`} error={errors.scheduleClass}>
             {(p) => (
               <select {...p} className="input" value={m.scheduleClass} onChange={(e) => update({ scheduleClass: e.target.value as ScheduleClass })}>
                 <option value="" disabled>

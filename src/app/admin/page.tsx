@@ -16,6 +16,11 @@ export default async function AdminPage() {
       Create a pharmacy
     </Link>
   );
+  const list = (
+    <Link href="/admin/medicine-list" className="btn btn-soft">
+      Medicine list
+    </Link>
+  );
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -27,7 +32,10 @@ export default async function AdminPage() {
             </p>
           )}
         </div>
-        {total > 0 && create}
+        <div className="flex flex-wrap gap-3">
+          {list}
+          {total > 0 && create}
+        </div>
       </div>
       {total > rows.length && (
         <Note tone="warn" className="mt-6">

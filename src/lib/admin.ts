@@ -124,6 +124,20 @@ export async function getPharmacy(slug: string) {
   return { ...data, daysLeft: daysLeft(data.plans), page: pageState(data, data.plans), toCheck: toCheck(data) };
 }
 
+/** The medicine list that is searched now, or null before the first one. */
+export async function getMedicineList() {
+  const { data, error } = await (await serverClient())
+    .from('medicine_list_versions')
+    .select('entries, source_day, ready_at')
+    .not('ready_at', 'is', null)
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+    .overrideTypes<{ entries: number; source_day: string; ready_at: string }, { merge: false }>();
+  if (error) throw new Error(`Could not read the medicine list: ${error.message}`);
+  return data;
+}
+
 export interface HistoryEntry {
   id: number;
   who: string;

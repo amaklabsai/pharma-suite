@@ -1,4 +1,4 @@
-import { ComplianceIssue, MedicineItem, PackageTier } from './types';
+import type { ComplianceIssue, MedicineItem, PackageTier } from './types';
 
 export const TIER_ORDER: Record<PackageTier, number> = {
   starter: 0,
@@ -65,6 +65,15 @@ const BANNED_FDC_PATTERNS: RegExp[] = [
   /pholcodine/i,
   /oxetacaine\s*\+\s*magaldrate\s*\+\s*simethicone\s*banned/i,
   /fixed\s*dose\s*banned/i,
+];
+
+// The same combinations as salts, for names written in another order or with strengths between them.
+const BANNED_SALTS: RegExp[][] = [
+  [/\bnimesulide\b/i, /\b(paracetamol|acetaminophen)\b/i, /\bcaffeine\b/i],
+  [/\baceclofenac\b/i, /\b(paracetamol|acetaminophen)\b/i, /\brabeprazole\b/i],
+  [/\bchlorpheniramine\b/i, /\bphenylephrine\b/i, /\bcaffeine\b/i, /\b(paracetamol|acetaminophen)\b/i],
+  [/\bmefenamic acid\b/i, /\bdrotaverine\b/i, /\b(paracetamol|acetaminophen)\b/i],
+  [/\bcodeine\b/i, /\bchlorpheniramine\b/i],
 ];
 
 const PREGABALIN_PATTERN = /\bpregabalin\b/i;
@@ -192,6 +201,15 @@ export function isDoorstepEligible(item: MedicineItem): { eligible: boolean; rea
 export function validateMedicineItem(item: MedicineItem): ComplianceIssue[] {
   const combined = `${item.brandName} ${item.genericName} ${item.description} ${item.warningNote}`;
   const issues = validateComplianceText(combined);
+
+  if (!issues.some((i) => i.category === 'BANNED_FDC') && BANNED_SALTS.some((salts) => salts.every((salt) => salt.test(item.genericName)))) {
+    issues.push({
+      severity: 'error',
+      ruleRef: 'Drugs & Cosmetics Act s. 26A',
+      category: 'BANNED_FDC',
+      message: 'Combination matches a prohibited Fixed-Dose Combination (FDC) pattern under s. 26A. Must not be listed for sale.',
+    });
+  }
 
   if (item.isBannedFdc && !issues.some((i) => i.category === 'BANNED_FDC')) {
     issues.push({

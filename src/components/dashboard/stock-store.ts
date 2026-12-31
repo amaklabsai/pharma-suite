@@ -1,3 +1,4 @@
+import type { ListedMedicine } from '@/lib/medicine-list';
 import type { ColumnMatch } from '@/lib/stock-file';
 import type { MedicineItem } from '@/lib/types';
 
@@ -21,6 +22,10 @@ export interface StockStore {
   earlier?: ColumnMatch[];
   /** Where past files and checks are listed, if they are kept. */
   historyHref?: string;
+  /** Medicines whose name starts with this, to fill in the form. */
+  suggest: (text: string) => Promise<ListedMedicine[]>;
+  /** Who made that list. Its licence asks for this to be shown. */
+  suggestCredit: string;
   /** Adds the medicine when it is not on the list. */
   save: (item: MedicineItem) => Promise<string | null>;
   remove: (item: MedicineItem) => Promise<string | null>;

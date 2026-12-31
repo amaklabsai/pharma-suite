@@ -8,6 +8,7 @@ import { MEDICINE_SELECT, brokenRule, changedColumns, toMedicine, type MedicineR
 import { readMedicines } from '@/lib/read-medicines';
 import { saveMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
+import { LIST_CREDIT, type ListedMedicine } from '@/lib/medicine-list';
 import type { ColumnMatch } from '@/lib/stock-file';
 import type { MedicineItem } from '@/lib/types';
 
@@ -78,6 +79,18 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, histor
         locked,
         historyHref,
         earlier,
+        suggestCredit: LIST_CREDIT,
+        suggest: async (text) => {
+          const { data } = await browserClient().rpc('suggest_medicines', { p_text: text });
+          const rows = (data ?? []) as { name: string; generic_name: string; manufacturer: string; dosage_form: string; strength: string }[];
+          return rows.map((r): ListedMedicine => ({
+            name: r.name,
+            genericName: r.generic_name,
+            manufacturer: r.manufacturer,
+            dosageForm: r.dosage_form,
+            strength: r.strength,
+          }));
+        },
         save: async (item) => {
           const saved = current.current.find((m) => m.id === item.id);
           const row = changedColumns(item, saved);

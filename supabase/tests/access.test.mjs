@@ -3,6 +3,8 @@ import { after, before, test } from 'node:test';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow } from '../../src/lib/details.ts';
 import { leftOutCsv, readStock, stockCsv } from '../../src/lib/csv.ts';
 import { decodeFile, guessColumns, isOurs, matchedBefore, readTable } from '../../src/lib/stock-file.ts';
+import { validateMedicineItem } from '../../src/lib/compliance.ts';
+import { brandWithStrength, fillFrom, h1Salt, readMedicineList, readSalts, shortForm } from '../../src/lib/medicine-list.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
 import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
@@ -437,7 +439,7 @@ test('anyone with an emailed code can start a free pharmacy, up to 3', async () 
   await refused(start(U.stranger, 'mine', 'X', ' '), /Enter your name/);
   await refused(start(U.stranger, 'mine', ' '), /store_name/);
   await refused(start(U.stranger, 'store-a'), /pharmacies_slug_key/);
-  for (const slug of ['new', 'dawaready', 'admin']) await refused(start(U.stranger, slug), /slug_reserved/);
+  for (const slug of ['new', 'dawaready', 'admin', 'medicine-list']) await refused(start(U.stranger, slug), /slug_reserved/);
   assert.equal((await rows(U.stranger, 'select 1 from public.pharmacies')).length, 0, 'a refusal leaves nothing half made');
 
   const id = await start(U.stranger, ' Mine-1 ');
@@ -536,8 +538,8 @@ test('nothing else is open: every table has row rules, and only the listed funct
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
   assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
-  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_check', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
-    'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
+  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
+    'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'suggest_medicines', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
 });
@@ -760,4 +762,106 @@ test('files in other encodings and shapes', () => {
   assert.match(readTable('PK\u0003\u0004xl').error, /Save As/);
   assert.match(readTable('<html><table>').error, /Save As/);
   assert.match(readTable('Code,Name').error, /heading row and at least one/);
+});
+
+// Made up, in the shape of the government's package.
+const PACKAGE = new Map([
+  ['ProductMaster.txt', 'Identifier\tProduct Name\r\n1\tTestol\r\n2\tTestol-H\r\n3\tTestolin\r\n4\tTest 10 DT\r\n5\tI.V Sample\r\n'],
+  ['SupplierMaster.txt', 'Identifier\tSupplier Name\tCountry\r\n1\tSample  Labs Limited\t\r\n'],
+  ['DrugFormMaster.txt', 'Identifier\tDose Form\t\r\n1\tOral tablet\r\n2\tPowder for solution for injection\r\n3\tCutaneous cream\r\n'],
+  [
+    'GenericMaster.txt',
+    'Identifier\tGeneric Name\tDose Form\r\n1\tAcetaminophen 650 mg oral tablet\t1\r\n2\tAmoxicillin 500 mg and clavulanic acid (as clavulanate potassium) 125 mg oral tablet\t1\r\n' +
+      '3\tCeftriaxone (as ceftriaxone sodium) 1 g powder for solution for injection vial\t2\r\n4\tAcetaminophen 1.5 mg oral tablet\t1\r\n',
+  ],
+  [
+    'BrandMaster.txt',
+    'Identifier\tBrand Name\tProduct Identifier\tSupplier Identifier\tGeneric Identifier\tlast_updated_on\r\n' +
+      ['1\t1\t1\t20260101', '1\t1\t1\t20261214', '1\t1\t4\t20250101', '2\t1\t2\t20250101', '3\t1\t1\t20250101', '5\t1\t3\t20250101', '1\t1\t99\t20250101'].map((r, i) => `${i}\tx\t${r}`).join('\r\n'),
+  ],
+]);
+
+test('the government’s medicine names become what a pack in India says', () => {
+  assert.deepEqual(readSalts('Acetaminophen 325 mg/1 each and ibuprofen 400 mg/1 each oral tablet', 'Oral tablet'), [['Paracetamol', '325 mg'], ['Ibuprofen', '400 mg']]);
+  assert.deepEqual(readSalts('Pantoprazole (as pantoprazole sodium) 40 mg gastro-resistant and prolonged-release oral capsule', 'Gastro-resistant and prolonged-release oral capsule'), [['Pantoprazole', '40 mg']]);
+  // A bracket that names another salt is not dropped.
+  assert.deepEqual(readSalts('Metoprolol tartrate (as metoprolol succinate) 25 mg oral tablet', 'Oral tablet'), [['Metoprolol tartrate (as metoprolol succinate)', '25 mg']]);
+  assert.deepEqual(readSalts('Norepinephrine 2 microgram/1 mL solution for injection', 'Solution for injection'), [['Noradrenaline', '2 mcg/mL']]);
+  assert.deepEqual(['Oral tablet', 'Cutaneous cream', 'Powder for solution for injection', 'Eye drops', 'Oral gel'].map(shortForm), ['Tablet', 'Cream', 'Powder for injection', 'Eye drops', 'Oral gel']);
+
+  assert.equal(brandWithStrength({ name: 'Testol', strength: '650 mg' }), 'Testol 650 mg');
+  for (const [name, strength] of [['Test 10 DT', '10 mg'], ['Testol-H', '12.5 mg + 40 mg'], ['Testol', '120 mg/5 mL'], ['Testol', '']]) assert.equal(brandWithStrength({ name, strength }), name);
+
+  const { medicines, leftOut, sourceDay } = readMedicineList(PACKAGE);
+  assert.deepEqual([medicines.length, leftOut, sourceDay], [5, 1, '2026-12-14'], 'the repeat is dropped and the one without a salt is counted');
+  assert.deepEqual(medicines[2], { name: 'Testol-H', manufacturer: 'Sample Labs Limited', genericName: 'Amoxicillin 500 mg + Clavulanic acid 125 mg', dosageForm: 'Tablet', strength: '500 mg + 125 mg' });
+  assert.throws(() => readMedicineList(new Map([...PACKAGE, ['BrandMaster.txt', 'Something else']])), /BrandMaster.txt is missing or has different headings/);
+});
+
+test('choosing a medicine fills in nothing that only the pack can say', () => {
+  const m = { name: 'Testol', genericName: 'Cefixime 200 mg', manufacturer: 'Sample Labs', dosageForm: 'Tablet', strength: '200 mg' };
+  assert.deepEqual(Object.keys(fillFrom(m)).sort(), ['brandName', 'dosageForm', 'genericName', 'manufacturer', 'strength']);
+  assert.equal(fillFrom({ ...m, genericName: 'Pregabalin 75 mg' }).scheduleClass, 'H1');
+
+  assert.equal(h1Salt('Cefixime 200 mg', 'Tablet'), 'cefixime');
+  assert.equal(h1Salt('Moxifloxacin 5 mg/mL', 'Eye drops'), 'moxifloxacin');
+  assert.equal(h1Salt('Moxifloxacin 5 mg/g', 'Ointment'), null);
+  assert.equal(h1Salt('Dihydrocodeine 30 mg', 'Tablet'), null);
+  assert.equal(h1Salt('Paracetamol 650 mg', 'Tablet'), null);
+});
+
+test('a banned combination is caught in any order, with strengths between the salts', () => {
+  const banned = (genericName) => validateMedicineItem({ brandName: 'X', genericName, description: '', warningNote: '', mrp: 1, sellingPrice: 1, dpcoCeilingPrice: null }).filter((i) => i.category === 'BANNED_FDC').length;
+  assert.equal(banned('Nimesulide + Paracetamol + Caffeine'), 1);
+  assert.equal(banned('Caffeine 30 mg + Nimesulide 100 mg + Paracetamol 325 mg'), 1);
+  assert.equal(banned('Chlorpheniramine maleate 4 mg/5 mL + Codeine phosphate 10 mg/5 mL'), 1);
+  assert.equal(banned('Aceclofenac 100 mg + Paracetamol 325 mg'), 0);
+  assert.equal(banned('Dihydrocodeine 10 mg + Chlorpheniramine 4 mg'), 0);
+});
+
+test('only an admin replaces the medicine list, and only pharmacies search it', async () => {
+  const { medicines } = readMedicineList(PACKAGE);
+  const packed = (list) => JSON.stringify(list.map((m) => [m.name, m.genericName, m.manufacturer, m.dosageForm, m.strength]));
+  const start = async (who = U.admin) => (await rows(who, `select public.admin_start_medicine_list('2026-12-14') id`))[0].id;
+  const add = (id, list, who = U.admin) => db.as(who, 'select public.admin_add_to_medicine_list($1, $2)', [id, packed(list)]);
+  const finish = (id, n, who = U.admin) => db.as(who, 'select public.admin_finish_medicine_list($1, $2)', [id, n]);
+  const find = async (text, who = U.staffA) => (await rows(who, 'select * from public.suggest_medicines($1)', [text])).map((m) => `${m.name} ${m.strength}`);
+
+  assert.deepEqual(await find('testol'), [], 'nothing before the first list');
+  for (const who of [U.ownerA, U.stranger]) await refused(start(who), /Only a platform admin/);
+  await refused(start(null), DENIED);
+
+  const first = await start();
+  await refused(add(first, medicines, U.ownerA), /Only a platform admin/);
+  await refused(finish(first, 5, U.ownerA), /Only a platform admin/);
+  await add(first, medicines.slice(0, 3));
+  await refused(finish(first, 5), /did not arrive/);
+  assert.deepEqual(await find('testol'), [], 'not searched until all of it is there');
+  await add(first, medicines.slice(3));
+  await finish(first, 5);
+  await refused(add(first, medicines), /stopped or replaced/);
+
+  // The name typed in full comes first, then longer names.
+  assert.deepEqual(await find('testol'), ['Testol 1.5 mg', 'Testol 650 mg', 'Testol-H 500 mg + 125 mg', 'Testolin 650 mg']);
+  assert.deepEqual(await find('TESTOL 65'), ['Testol 650 mg']);
+  assert.deepEqual(await find('testol 1.5'), ['Testol 1.5 mg']);
+  for (const text of ['testol h', 'testolh', 'Testol-H 500']) assert.deepEqual(await find(text), ['Testol-H 500 mg + 125 mg'], text);
+  assert.deepEqual(await find('iv sam'), ['I.V Sample 1 g']);
+  // The last word is left off when it fits nothing, but another brand is never offered instead.
+  assert.equal((await find('testol 625')).length, 3);
+  for (const text of ['testo 52', 'i.v 52']) assert.deepEqual(await find(text), [], text);
+  for (const text of ['te', '', '   ', '%%%', '...', null]) assert.deepEqual(await find(text), [], String(text));
+
+  await refused(find('testol', U.stranger), /Only people who work at a pharmacy/);
+  await refused(find('testol', null), DENIED);
+  for (const who of [U.admin, U.ownerA, null]) await refused(rows(who, 'select * from public.medicine_list'), DENIED);
+  assert.equal(await count(U.admin, 'medicine_list_versions'), 1);
+  assert.equal(await count(U.ownerA, 'medicine_list_versions'), 0);
+
+  const second = await start();
+  await add(second, medicines.slice(0, 1));
+  assert.equal((await find('testol')).length, 4, 'the old list is used while the new one arrives');
+  await finish(second, 1);
+  assert.deepEqual(await find('testol'), ['Testol 650 mg']);
+  assert.equal((await db.system('select count(*)::int n from public.medicine_list')).rows[0].n, 1, 'the old list is gone');
 });
