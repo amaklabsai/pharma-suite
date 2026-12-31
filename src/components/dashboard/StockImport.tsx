@@ -2,33 +2,42 @@
 
 import React, { useState } from 'react';
 import { DownloadSimple, UploadSimple } from '@phosphor-icons/react';
-import { useApp } from '@/components/AppProvider';
 import { save } from '@/components/QrCode';
 import { Sheet } from '@/components/Sheet';
 import { Check, Note, useToast } from '@/components/ui';
 import { countLabel, formatINR, validateMedicineItem } from '@/lib/compliance';
 import { blankNotes, generateCsvTemplate, parseMedicineCsv } from '@/lib/csv';
 import { issueText } from '@/lib/labels';
+import { changedColumns } from '@/lib/medicines';
 import type { MedicineItem } from '@/lib/types';
+import type { StockStore } from './stock-store';
 
 interface Preview {
   fileName: string;
+  /** Everything in the file that can be listed, whether or not it changes anything. */
   ready: MedicineItem[];
+  added: number;
+  updated: number;
+  /** On the list now, but not in the file. */
+  absent: MedicineItem[];
   skipped: string[];
   notes: string[];
   changed: string[];
 }
 
-export function StockImport({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { medicines, bulkImportMedicines } = useApp();
+export function StockImport({ store, open, onClose }: { store: StockStore; open: boolean; onClose: () => void }) {
+  const { medicines } = store;
   const toast = useToast();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
 
   const close = () => {
     onClose();
     setPreview(null);
     setReplace(false);
+    setProblem('');
   };
 
   const read = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -47,32 +56,56 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
       else ready.push(item);
       seen.add(code);
     }
+    const saved = new Map(medicines.map((m) => [m.id, m]));
+    const inFile = new Set(ready.map((m) => m.id));
     setReplace(false);
-    setPreview({ fileName: file.name, ready, skipped, notes: blankNotes(ready), changed: changed.filter((c) => ready.some((m) => m.id === c.id)).map((c) => c.text) });
+    setProblem('');
+    setPreview({
+      fileName: file.name,
+      ready,
+      added: ready.filter((m) => !saved.has(m.id)).length,
+      updated: ready.filter((m) => saved.has(m.id) && Object.keys(changedColumns(m, saved.get(m.id))).length > 0).length,
+      absent: medicines.filter((m) => !inFile.has(m.id)),
+      skipped,
+      notes: blankNotes(ready),
+      changed: changed.filter((c) => inFile.has(c.id)).map((c) => c.text),
+    });
   };
 
-  const known = new Set(medicines.map((m) => m.skuCode));
-  const updates = preview?.ready.filter((m) => known.has(m.skuCode)).length ?? 0;
-  const added = (preview?.ready.length ?? 0) - updates;
+  const changes = preview ? preview.added + preview.updated : 0;
+  const same = preview ? preview.ready.length - changes : 0;
+  const removed = replace && preview ? preview.absent : [];
+
+  const bringIn = async () => {
+    if (!preview || busy) return;
+    setBusy(true);
+    setProblem('');
+    const message = await store.importList(preview.ready, removed);
+    setBusy(false);
+    if (message) return setProblem(message);
+    toast(`${countLabel(changes, 'medicine')} imported${removed.length > 0 ? `, ${removed.length.toLocaleString('en-IN')} removed` : ''}. Check the shelf, then confirm the list.`);
+    close();
+  };
 
   return (
     <Sheet
       open={open}
-      onClose={close}
+      onClose={() => !busy && close()}
       title="Import stock"
       footer={
-        preview && preview.ready.length > 0 ? (
-          <button
-            type="button"
-            className="btn btn-primary w-full"
-            onClick={() => {
-              bulkImportMedicines(preview.ready, replace);
-              toast(`${countLabel(preview.ready.length, 'medicine')} imported. Check the shelf, then confirm the list.`);
-              close();
-            }}
-          >
-            {replace ? 'Replace list with' : 'Import'} {countLabel(preview.ready.length, 'medicine')}
-          </button>
+        changes + removed.length > 0 ? (
+          <>
+            <div role="alert">
+              {problem && (
+                <Note tone="bad" className="mb-4">
+                  {problem}
+                </Note>
+              )}
+            </div>
+            <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void bringIn()}>
+              {busy ? 'Saving…' : removed.length > 0 ? `Replace the list with ${countLabel(preview!.ready.length, 'medicine')}` : `Import ${countLabel(changes, 'medicine')}`}
+            </button>
+          </>
         ) : undefined
       }
     >
@@ -98,7 +131,9 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
         <div role="status" className="mt-5 space-y-5">
           <Note tone={preview.ready.length > 0 ? 'ok' : 'bad'}>
             {preview.ready.length > 0
-              ? `${countLabel(added, 'new medicine')} and ${countLabel(updates, 'update')} ready.`
+              ? changes > 0
+                ? `${countLabel(preview.added, 'new medicine')} and ${countLabel(preview.updated, 'update')} ready.${same > 0 ? ` ${countLabel(same, 'medicine')} already up to date.` : ''}`
+                : 'Your list already matches this file.'
               : 'Nothing in this file can be imported.'}
           </Note>
           {preview.skipped.length > 0 && (
@@ -145,7 +180,7 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
                   </li>
                 ))}
               </ul>
-              {medicines.length > 0 && (
+              {preview.absent.length > 0 && (
                 <Check
                   checked={replace}
                   disabled={preview.skipped.length > 0}
@@ -153,11 +188,22 @@ export function StockImport({ open, onClose }: { open: boolean; onClose: () => v
                   hint={
                     preview.skipped.length > 0
                       ? 'Fix the rows left out first, or those medicines would be removed.'
-                      : `Medicines missing from the file are removed. You have ${countLabel(medicines.length, 'medicine')} now.`
+                      : `${countLabel(preview.absent.length, 'medicine')} on your list, but not in the file, will be removed.`
                   }
                 >
                   Replace the whole list
                 </Check>
+              )}
+              {removed.length > 0 && (
+                <Note tone="warn">
+                  <p className="font-semibold">Will be removed</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {removed.slice(0, 8).map((m) => (
+                      <li key={m.id}>{m.brandName}</li>
+                    ))}
+                  </ul>
+                  {removed.length > 8 && <p className="mt-1">And {(removed.length - 8).toLocaleString('en-IN')} more.</p>}
+                </Note>
               )}
             </>
           )}

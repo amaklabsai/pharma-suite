@@ -5,15 +5,13 @@ import { useRouter } from 'next/navigation';
 import { PharmacistForm } from '@/components/dashboard/PharmacistForm';
 import { StoreForm } from '@/components/dashboard/StoreForm';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, toRow, type PharmacistDetails, type Row, type StoreDetails } from '@/lib/details';
-import { NO_CONNECTION, databaseMessage } from '@/lib/sign-in';
+import { NO_CONNECTION, saveMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
 
 /** The database checks again who may do this. It skips rows a person may not touch instead of complaining. */
 async function saveRow(table: 'store_profiles' | 'pharmacists', pharmacyId: string, row: Row): Promise<string | null> {
   const { data, error } = await browserClient().from(table).update(row).eq('pharmacy_id', pharmacyId).select('pharmacy_id');
-  // Staff and lapsed owners match no rows, so a flat refusal means there is no session.
-  if (error?.code === '42501') return 'Nothing was saved, because you are signed out. Sign in again in another tab, then save here.';
-  if (error) return databaseMessage(error);
+  if (error) return saveMessage(error);
   return data.length > 0 ? null : 'Nothing was saved. The plan may have ended, or you are no longer an owner.';
 }
 

@@ -1,34 +1,41 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/components/AppProvider';
 import { Sheet } from '@/components/Sheet';
-import { Check, Field, focusFirstError, useToast } from '@/components/ui';
+import { Check, Field, Note, focusFirstError, useToast } from '@/components/ui';
 import { countLabel } from '@/lib/compliance';
+import type { StockStore } from './stock-store';
 
 /** Moves the public "updated" date, so it asks who checked and that they really did. */
-export function ConfirmStock({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { adminActor, medicines, confirmStock } = useApp();
+export function ConfirmStock({ store, open, onClose }: { store: StockStore; open: boolean; onClose: () => void }) {
   const toast = useToast();
-  const [name, setName] = useState(adminActor);
+  const [name, setName] = useState(store.checker);
   const [checked, setChecked] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; checked?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
 
   const close = () => {
     onClose();
     setChecked(false);
     setErrors({});
+    setProblem('');
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const next = {
       ...(name.trim().length < 2 && { name: 'Enter the name of the person who checked.' }),
       ...(!checked && { checked: 'Tick this once the list matches the shelf.' }),
     };
     setErrors(next);
     if (Object.keys(next).length > 0) return focusFirstError();
-    confirmStock(name.trim());
+    setBusy(true);
+    setProblem('');
+    const message = await store.confirm(name.trim());
+    setBusy(false);
+    if (message) return setProblem(message);
     toast('Stock list confirmed');
     close();
   };
@@ -36,12 +43,21 @@ export function ConfirmStock({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Sheet
       open={open}
-      onClose={close}
+      onClose={() => !busy && close()}
       title="Confirm the stock list"
       footer={
-        <button type="submit" form="confirm-stock" className="btn btn-primary w-full">
-          Confirm for today
-        </button>
+        <>
+          <div role="alert">
+            {problem && (
+              <Note tone="bad" className="mb-4">
+                {problem}
+              </Note>
+            )}
+          </div>
+          <button type="submit" form="confirm-stock" className="btn btn-primary w-full" disabled={busy}>
+            Confirm for today
+          </button>
+        </>
       }
     >
       <form id="confirm-stock" noValidate onSubmit={submit} className="space-y-5">
@@ -69,7 +85,7 @@ export function ConfirmStock({ open, onClose }: { open: boolean; onClose: () => 
           }}
           error={errors.checked}
         >
-          I checked {countLabel(medicines.length, 'medicine')} against the shelf and the list is correct
+          I checked {countLabel(store.medicines.length, 'medicine')} against the shelf and the list is correct
         </Check>
       </form>
     </Sheet>

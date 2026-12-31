@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/components/AppProvider';
 import { Sheet } from '@/components/Sheet';
-import { Check, Field, NumberInput, Status, focusFirstError, useToast } from '@/components/ui';
+import { Check, Field, Note, NumberInput, Status, focusFirstError, useToast } from '@/components/ui';
 import { validateMedicineItem } from '@/lib/compliance';
 import { CATEGORY_LABEL, SCHEDULE_LABEL, STOCK_LABEL, issueText } from '@/lib/labels';
 import type { MedicineCategory, MedicineItem, ScheduleClass, StockStatus } from '@/lib/types';
+import type { StockStore } from './stock-store';
 
 // Nothing is chosen in advance: a wrong schedule or stock status is worse than an empty box.
 const blank = (): MedicineItem => ({
@@ -48,36 +48,54 @@ const blank = (): MedicineItem => ({
 type TextKey = { [K in keyof MedicineItem]: MedicineItem[K] extends string ? K : never }[keyof MedicineItem];
 type NumberKey = 'quantityAvailable' | 'mrp' | 'priorPrice30d' | 'sellingPrice' | 'ptr' | 'ptc';
 
-export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | null; onClose: () => void }) {
-  const { medicines, upsertMedicine, deleteMedicine } = useApp();
+export function MedicineForm({ store, item, onClose }: { store: StockStore; item: MedicineItem | 'new' | null; onClose: () => void }) {
   const toast = useToast();
   const isNew = item === 'new';
   const [m, setM] = useState<MedicineItem>(() => (item && item !== 'new' ? item : blank()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
 
   const update = (patch: Partial<MedicineItem>) => {
     setM((prev) => ({ ...prev, ...patch }));
     setDirty(true);
+    setProblem('');
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !(k in patch))));
   };
   const close = () => {
+    if (busy) return;
     if (!dirty || window.confirm('Leave without saving your changes?')) onClose();
   };
 
   const issues = m.brandName || m.genericName ? validateMedicineItem(m) : [];
   const blocking = issues.filter((i) => i.severity === 'error' && !(i.category === 'BANNED_FDC' && m.isBannedFdc));
 
+  /** Keeps the form open, with everything typed, when it could not be saved. */
+  const send = async (work: Promise<string | null>, done: () => void) => {
+    setBusy(true);
+    setProblem('');
+    const message = await work;
+    setBusy(false);
+    if (message) return setProblem(message);
+    done();
+    onClose();
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const next: Record<string, string> = {};
     if (!m.brandName.trim()) next.brandName = 'Enter the brand name.';
     if (!m.genericName.trim()) next.genericName = 'Enter the salt or generic name.';
     if (!m.manufacturer.trim()) next.manufacturer = 'Enter the company name.';
     if (!m.skuCode.trim()) next.skuCode = 'Enter a code.';
-    else if (medicines.some((x) => x.id !== m.id && x.skuCode.toLowerCase() === m.skuCode.trim().toLowerCase())) next.skuCode = 'Another medicine already uses this code.';
+    else if (store.medicines.some((x) => x.id !== m.id && x.skuCode.toLowerCase() === m.skuCode.trim().toLowerCase())) next.skuCode = 'Another medicine already uses this code.';
     if (!m.category) next.category = 'Choose the type.';
     if (!m.scheduleClass) next.scheduleClass = 'Choose the rule. The schedule is printed on the pack.';
+    const pregabalin = m.isPregabalin || /pregabalin/i.test(`${m.brandName} ${m.genericName}`);
+    if (pregabalin && m.scheduleClass !== 'H1') next.scheduleClass = 'Pregabalin is Schedule H1 by law. Choose Schedule H1.';
+    if (!Number.isInteger(m.quantityAvailable) || m.quantityAvailable < 0) next.quantityAvailable = 'Enter a whole number of packs.';
     if (!m.stockStatus) next.stockStatus = 'Choose the status.';
     if (!m.packSize.trim()) next.packSize = 'Enter the pack, for example Strip of 10 Tablets.';
     if (!(m.mrp > 0)) next.mrp = 'Enter the MRP printed on the pack.';
@@ -91,9 +109,8 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
     setErrors(next);
     if (Object.keys(next).length > 0) return focusFirstError();
     if (blocking.length > 0) return;
-    upsertMedicine({ ...m, skuCode: m.skuCode.trim(), brandName: m.brandName.trim(), genericName: m.genericName.trim() });
-    toast(`${m.brandName.trim()} ${isNew ? 'added' : 'saved'}`);
-    onClose();
+    const tidy = { ...m, isPregabalin: pregabalin, skuCode: m.skuCode.trim(), brandName: m.brandName.trim(), genericName: m.genericName.trim() };
+    void send(store.save(tidy), () => toast(`${tidy.brandName} ${isNew ? 'added' : 'saved'}`));
   };
 
   const text = (key: TextKey, label: string, extra: { hint?: string; optional?: boolean; type?: string; wide?: boolean; max?: number } = {}) => (
@@ -115,27 +132,40 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
       onClose={close}
       title={isNew ? 'Add medicine' : m.brandName || 'Medicine'}
       footer={
-        <div className="flex gap-3">
-          <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={blocking.length > 0}>
-            {isNew ? 'Add medicine' : 'Save changes'}
-          </button>
-          {!isNew && item && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => {
-                deleteMedicine(item.id);
-                toast(`${item.brandName} deleted`, () => upsertMedicine(item));
-                onClose();
-              }}
-            >
-              Delete
+        <>
+          <div role="alert">
+            {problem && (
+              <Note tone="bad" className="mb-4">
+                {problem}
+              </Note>
+            )}
+          </div>
+          <div className="flex gap-3">
+            <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={busy || blocking.length > 0}>
+              {isNew ? 'Add medicine' : 'Save changes'}
             </button>
-          )}
-        </div>
+            {!isNew && item && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={() =>
+                  void send(store.remove(item), () =>
+                    toast(`${item.brandName} deleted`, async () => {
+                      const message = await store.save(item);
+                      if (message) toast(message, undefined, true);
+                    })
+                  )
+                }
+              >
+                Delete
+              </button>
+            )}
+          </div>
+        </>
       }
     >
-      <form id="medicine-form" noValidate onSubmit={submit} className="space-y-9">
+      <form id="medicine-form" noValidate onSubmit={submit} data-dirty={dirty} className="space-y-9">
         {issues.length > 0 && (
           <ul role="status" className="space-y-1.5 rounded-control bg-tint px-4 py-3 leading-snug">
             {[...new Map(issues.map((i) => [issueText(i), i.severity])).entries()].map(([line, severity]) => (
@@ -153,8 +183,8 @@ export function MedicineForm({ item, onClose }: { item: MedicineItem | 'new' | n
           {text('genericName', 'Salt or generic name', { wide: true })}
           {text('manufacturer', 'Company', { wide: true })}
           {text('skuCode', 'Your code', { max: 40 })}
-          {text('dosageForm', 'Form', { optional: true, hint: 'For example Tablet or Syrup' })}
-          {text('strength', 'Strength', { optional: true })}
+          {text('dosageForm', 'Form', { optional: true, max: 100, hint: 'For example Tablet or Syrup' })}
+          {text('strength', 'Strength', { optional: true, max: 100 })}
           {text('packSize', 'Pack')}
           <Field label="Type" error={errors.category}>
             {(p) => (

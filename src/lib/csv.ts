@@ -66,28 +66,52 @@ export function generateCsvTemplate(sampleRows: MedicineItem[]): string {
   return [header, ...rows].join('\n');
 }
 
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
+interface CsvRow {
+  /** Its row number in a spreadsheet. */
+  number: number;
+  cells: string[];
+}
+
+/**
+ * Reads the whole file at once, because a quoted cell may hold line breaks. Empty rows are dropped.
+ * A quote mark inside a cell, as in 4" bandage, is only text. Null when a quoted cell never ends, since
+ * everything after it would be swallowed.
+ */
+function parseCsv(text: string): CsvRow[] | null {
+  const rows: CsvRow[] = [];
+  let cells: string[] = [];
   let current = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
+  let number = 0;
+  const endCell = () => {
+    cells.push(current.trim());
+    current = '';
+  };
+  const endRow = () => {
+    endCell();
+    number++;
+    if (cells.some(Boolean)) rows.push({ number, cells });
+    cells = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
         current += '"';
         i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim());
+      } else if (ch === '"' && (next === undefined || next === ',' || next === '\n')) inQuotes = false;
+      else current += ch;
+    } else if (ch === '"' && !current.trim()) {
       current = '';
-    } else {
-      current += ch;
-    }
+      inQuotes = true;
+    } else if (ch === ',') endCell();
+    else if (ch === '\n') endRow();
+    else current += ch;
   }
-  result.push(current.trim());
-  return result;
+  if (inQuotes) return null;
+  endRow();
+  return rows;
 }
 
 const SCHEDULES: ScheduleClass[] = ['OTC', 'H', 'H1', 'X', 'NDPS', 'E1'];
@@ -101,6 +125,27 @@ function readNumber(cell: string): number | undefined {
   const text = cell.replace(/^(₹|rs\.?)\s*/i, '').replace(/,/g, '');
   if (text === '') return undefined;
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+
+/** The longest text the database keeps for each column. */
+const MAX_LENGTH: Partial<Record<(typeof CSV_HEADERS)[number], number>> = {
+  sku_code: 100,
+  brand_name: 200,
+  generic_name: 300,
+  manufacturer: 200,
+  dosage_form: 100,
+  strength: 100,
+  pack_size: 200,
+  net_quantity_lmpc: 200,
+  country_of_origin: 100,
+  description: 1000,
+};
+
+/** False for 31 February and the like. */
+function isRealDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
 }
 
 const emptyMedicine = (id: string, skuCode: string): MedicineItem => ({
@@ -153,14 +198,12 @@ export interface CsvResult {
  * code; on a new medicine it stays blank, or the row is skipped if we can't list it safely without it.
  */
 export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvResult {
-  const lines = csvText
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const headers = parseCsvLine(lines[0] ?? '').map((h) => h.toLowerCase());
+  const table = parseCsv(csvText.replace(/\r\n?/g, '\n').replaceAll('\0', ''));
+  if (!table) return { items: [], skipped: ['A quote mark in the file is opened but never closed, so we can’t tell where that row ends. Save it again as CSV from your spreadsheet.'], changed: [] };
+  const [heading, ...rows] = table;
+  const headers = (heading?.cells ?? []).map((h) => h.toLowerCase());
 
-  if (lines.length < 2) return { items: [], skipped: ['The file needs a heading row and at least one medicine.'], changed: [] };
+  if (rows.length === 0) return { items: [], skipped: ['The file needs a heading row and at least one medicine.'], changed: [] };
   if (!headers.includes('sku_code'))
     return { items: [], skipped: ['The file has no “sku_code” column. Download the template to see the column names.'], changed: [] };
 
@@ -170,22 +213,25 @@ export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvR
   const changed: CsvResult['changed'] = [];
   const now = new Date().toISOString();
 
-  for (let idx = 1; idx < lines.length; idx++) {
-    const cells = parseCsvLine(lines[idx]);
+  for (const { number: row, cells } of rows) {
     const get = (col: (typeof CSV_HEADERS)[number]) => cells[headers.indexOf(col)] ?? '';
     const skuCode = get('sku_code');
     if (!skuCode) {
-      skipped.push(`Row ${idx + 1}: Add a code. We use it to match the medicine next time.`);
+      skipped.push(`Row ${row}: Add a code. We use it to match the medicine next time.`);
       continue;
     }
 
     const existing = saved.get(skuCode.toLowerCase());
-    const base = existing ?? emptyMedicine(`csv-${Date.now()}-${idx}`, skuCode);
+    const base = existing ?? emptyMedicine(`csv-${Date.now()}-${row}`, skuCode);
     const problems: string[] = [];
+    for (const [col, max] of Object.entries(MAX_LENGTH))
+      if (get(col as (typeof CSV_HEADERS)[number]).length > max) problems.push(`“${col}” is longer than ${max} letters`);
     const number = (col: (typeof CSV_HEADERS)[number], label: string, before: number): number => {
       const value = readNumber(get(col));
+      if (value === undefined) return before;
       if (Number.isNaN(value)) problems.push(`${label} “${get(col)}” is not a number`);
-      return value ?? before;
+      else if (value >= 100_000_000) problems.push(`${label} “${get(col)}” is too large`);
+      return Math.round(value * 100) / 100;
     };
 
     const brandName = get('brand_name') || base.brandName;
@@ -206,6 +252,7 @@ export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvR
     if (!category) problems.push(rawCategory ? `category “${rawCategory}” is not one of ${CATEGORIES.join(', ')}` : 'category is missing');
 
     const quantity = number('quantity_available', 'quantity', base.quantityAvailable);
+    if (quantity % 1 > 0) problems.push(`quantity “${get('quantity_available')}” is not a whole number`);
     const rawStatus = get('stock_status');
     const counted = get('quantity_available') !== '' ? (quantity > 0 ? 'in_stock' : 'out_of_stock') : undefined;
     const stockStatus = rawStatus ? oneOf(STATUSES, rawStatus) : (counted ?? base.stockStatus);
@@ -223,11 +270,10 @@ export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvR
     const rawDate = get('best_before_date');
     // Excel rewrites dates as DD/MM/YYYY on Indian computers.
     const date = rawDate.replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
-    if (rawDate && !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date))
-      problems.push(`best-before date “${rawDate}” must look like 2028-03-31 or 31/03/2028`);
+    if (rawDate && !isRealDate(date)) problems.push(`best-before date “${rawDate}” must be a real date like 2028-03-31 or 31/03/2028`);
 
     if (problems.length > 0 || !scheduleClass || !category || !stockStatus) {
-      skipped.push(`Row ${idx + 1}, ${brandName || skuCode}: ${problems.join('; ')}.`);
+      skipped.push(`Row ${row}, ${brandName || skuCode}: ${problems.join('; ')}.`);
       continue;
     }
 

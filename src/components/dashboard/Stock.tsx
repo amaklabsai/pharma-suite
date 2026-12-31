@@ -2,8 +2,7 @@
 
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { MagnifyingGlass, PencilSimple, Plus, UploadSimple } from '@phosphor-icons/react';
-import { useApp } from '@/components/AppProvider';
-import { Empty, Status, useToast } from '@/components/ui';
+import { Empty, Note, Status, useToast } from '@/components/ui';
 import { countLabel, formatDateIN, formatINR, isExpired, validateMedicineItem } from '@/lib/compliance';
 import { STOCK_LABEL, freshnessText, isCounterOnly, issueText, needsPrescription } from '@/lib/labels';
 import type { MedicineItem, StockStatus } from '@/lib/types';
@@ -12,6 +11,7 @@ import { ConfirmStock } from './ConfirmStock';
 import { SectionTitle } from '@/components/SectionTitle';
 import { MedicineForm } from './MedicineForm';
 import { StockImport } from './StockImport';
+import type { StockStore } from './stock-store';
 import { WordingCheck } from './WordingCheck';
 
 type Show = 'all' | 'attention' | 'low' | 'expiring' | 'counter';
@@ -29,16 +29,18 @@ const SHOW: Record<Show, { label: string; match: (m: MedicineItem) => boolean }>
   counter: { label: 'Counter only', match: isCounterOnly },
 };
 
-export function Stock() {
-  const { storeProfile, medicines, upsertMedicine } = useApp();
+export function Stock({ store }: { store: StockStore }) {
+  const { medicines, confirmedAt, locked } = store;
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<Show>('all');
   const [editing, setEditing] = useState<MedicineItem | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Shown while it is being saved. The box stays enabled, or it would lose keyboard focus.
+  const [saving, setSaving] = useState<Record<string, StockStatus>>({});
   const query = useDeferredValue(search.trim().toLowerCase());
-  const fresh = freshnessText(storeProfile.stockLastUpdatedAt);
+  const fresh = freshnessText(confirmedAt);
 
   const rows = useMemo(
     () =>
@@ -49,28 +51,44 @@ export function Stock() {
   );
   const { visible, remaining, showMore } = usePaged(rows, `${show}|${query}`);
 
+  const setStatus = async (m: MedicineItem, stockStatus: StockStatus) => {
+    if (m.id in saving) return;
+    setSaving((prev) => ({ ...prev, [m.id]: stockStatus }));
+    const problem = await store.save({ ...m, stockStatus, quantityAvailable: stockStatus === 'out_of_stock' ? 0 : m.quantityAvailable });
+    setSaving(({ [m.id]: _done, ...rest }) => rest);
+    if (problem) toast(problem, undefined, true);
+    else toast(`${m.brandName}: ${STOCK_LABEL[stockStatus].text.toLowerCase()}`, () => void putBack(m));
+  };
+  const putBack = async (m: MedicineItem) => {
+    const problem = await store.save(m);
+    if (problem) toast(problem, undefined, true);
+  };
+
   return (
     <>
       <SectionTitle
         title="Stock"
         action={
-          <>
-            <button type="button" className="btn btn-soft" onClick={() => setImporting(true)}>
-              <UploadSimple size={20} aria-hidden="true" /> Import CSV
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
-              <Plus size={20} aria-hidden="true" /> Add medicine
-            </button>
-          </>
+          !locked && (
+            <>
+              <button type="button" className="btn btn-soft" onClick={() => setImporting(true)}>
+                <UploadSimple size={20} aria-hidden="true" /> Import CSV
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+                <Plus size={20} aria-hidden="true" /> Add medicine
+              </button>
+            </>
+          )
         }
       >
         {fresh.updated}. {fresh.next}.{' '}
-        {medicines.length > 0 && (
+        {medicines.length > 0 && !locked && (
           <button type="button" className="link" onClick={() => setConfirming(true)}>
             Confirm the list
           </button>
         )}
       </SectionTitle>
+      {locked && <Note className="mt-6">{locked}</Note>}
 
       <div className="mt-7 flex flex-wrap gap-3">
         <div className="relative flex-1 basis-64">
@@ -102,14 +120,14 @@ export function Stock() {
           <Empty
             title={medicines.length === 0 ? 'No stock yet' : show === 'attention' && !query ? 'Nothing needs fixing' : 'No medicines match'}
             action={
-              medicines.length === 0 ? (
+              medicines.length === 0 && !locked ? (
                 <button type="button" className="btn btn-primary" onClick={() => setImporting(true)}>
                   Import a CSV file
                 </button>
               ) : undefined
             }
           >
-            {medicines.length === 0 ? 'Import your list from billing software, or add medicines one at a time.' : undefined}
+            {medicines.length === 0 && !locked ? 'Import your list from billing software, or add medicines one at a time.' : undefined}
           </Empty>
         </div>
       ) : (
@@ -148,12 +166,10 @@ export function Stock() {
                   <select
                     aria-label={`Stock status of ${m.brandName}`}
                     className="input min-h-11!"
-                    value={m.stockStatus}
-                    onChange={(e) => {
-                      const stockStatus = e.target.value as StockStatus;
-                      upsertMedicine({ ...m, stockStatus, quantityAvailable: stockStatus === 'out_of_stock' ? 0 : m.quantityAvailable });
-                      toast(`${m.brandName}: ${STOCK_LABEL[stockStatus].text.toLowerCase()}`, () => upsertMedicine(m));
-                    }}
+                    disabled={Boolean(locked)}
+                    aria-busy={m.id in saving}
+                    value={saving[m.id] ?? m.stockStatus}
+                    onChange={(e) => void setStatus(m, e.target.value as StockStatus)}
                   >
                     {(Object.keys(STOCK_LABEL) as StockStatus[]).map((k) => (
                       <option key={k} value={k}>
@@ -161,9 +177,11 @@ export function Stock() {
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="btn size-11 p-0! hover:bg-tint" aria-label={`Edit ${m.brandName}`} onClick={() => setEditing(m)}>
-                    <PencilSimple size={20} aria-hidden="true" />
-                  </button>
+                  {!locked && (
+                    <button type="button" className="btn size-11 p-0! hover:bg-tint" aria-label={`Edit ${m.brandName}`} onClick={() => setEditing(m)}>
+                      <PencilSimple size={20} aria-hidden="true" />
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -178,9 +196,9 @@ export function Stock() {
 
       <WordingCheck />
 
-      <MedicineForm key={editing === 'new' ? 'new' : editing?.id} item={editing} onClose={() => setEditing(null)} />
-      <ConfirmStock open={confirming} onClose={() => setConfirming(false)} />
-      <StockImport open={importing} onClose={() => setImporting(false)} />
+      <MedicineForm store={store} key={editing === 'new' ? 'new' : editing?.id} item={editing} onClose={() => setEditing(null)} />
+      <ConfirmStock store={store} open={confirming} onClose={() => setConfirming(false)} />
+      <StockImport store={store} open={importing} onClose={() => setImporting(false)} />
     </>
   );
 }

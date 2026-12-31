@@ -55,3 +55,10 @@ export async function getDetails(pharmacyId: string): Promise<Details> {
     medicineCount: medicines.count ?? 0,
   };
 }
+
+/** When the stock list was last checked against the shelf. Empty until then. */
+export async function getStockDate(pharmacyId: string): Promise<string> {
+  const { data, error } = await (await serverClient()).from('store_profiles').select('stock_last_updated_at').eq('pharmacy_id', pharmacyId).single();
+  if (error) throw new Error(`Could not read when the stock was checked: ${error.message}`);
+  return data.stock_last_updated_at ?? '';
+}

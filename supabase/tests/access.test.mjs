@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow } from '../../src/lib/details.ts';
+import { parseMedicineCsv } from '../../src/lib/csv.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
+import { MEDICINE_COLUMNS, brokenRule, changedColumns, toMedicine } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
 
 const U = Object.fromEntries(
@@ -334,7 +336,7 @@ test('nothing else is open: every table has row rules, and only the listed funct
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
   assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
-  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
+  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
     'my_pharmacies', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'sign_yearly_audit', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
@@ -378,4 +380,83 @@ test('the app and the database agree on what is missing', async () => {
   assert.equal(await compare('stock not confirmed'), 1);
   await store(`stock_last_updated_at = now(), stock_confirmed_by = 'P'`);
   assert.equal(await compare('complete'), 0);
+});
+
+test('a stock file is saved whole or not at all, by the pharmacy’s own people only', async () => {
+  const D = (await rows(U.admin, `select public.admin_create_pharmacy('store-d', 'D', 'd@example.com', 'starter', private.today() + 30) id`))[0].id;
+  for (const [who, role] of [[U.ownerA, 'owner'], [U.staffA, 'staff']])
+    await db.system(`insert into public.members (pharmacy_id, user_id, role, display_name) values ($1, $2, $3, 'Dee')`, [D, who, role]);
+  const number = (v) => (v === null ? null : Number(v));
+  const list = async () =>
+    (await db.system('select * from public.medicines where pharmacy_id = $1 order by sku_code', [D])).rows.map((r) =>
+      toMedicine({ ...r, mrp: number(r.mrp), selling_price: number(r.selling_price), prior_price_30d: number(r.prior_price_30d) })
+    );
+  const send = (who, lines, remove = [], pharmacy = D) => db.as(who, 'select public.import_stock($1, $2, $3)', [pharmacy, JSON.stringify(lines), remove]);
+  // The same steps as the import screen.
+  const lines = (saved, csv) => {
+    const { items, skipped } = parseMedicineCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,selling_price,prior_price_30d\n${csv}`, saved);
+    assert.deepEqual(skipped, []);
+    return items.map((i) => {
+      const before = saved.find((m) => m.id === i.id);
+      return { ...changedColumns(i, before), ...(before && { id: before.id }) };
+    });
+  };
+
+  await send(U.staffA, lines([], 'A1,Balm,Menthol,OTC,OTC,4,50,,\nB1,Syrup,Honey,OTC,OTC,0,90,80,85\nC1,Pregeb,Pregabalin,Prescription,H,9,120,,'));
+  const first = await list();
+  assert.deepEqual(first.map((m) => [m.skuCode, m.stockStatus, m.quantityAvailable, m.sellingPrice, m.scheduleClass]),
+    [['A1', 'in_stock', 4, 0, 'OTC'], ['B1', 'out_of_stock', 0, 80, 'OTC'], ['C1', 'in_stock', 9, 0, 'H1']]);
+  assert.deepEqual(lines(first, 'A1,Balm,Menthol,OTC,OTC,4,50,,\nB1,Syrup,Honey,OTC,OTC,0,90,80,85').map((l) => Object.keys(l)), [['id'], ['id']], 'the same file changes nothing');
+
+  // A colleague edits something else while the file is open.
+  await db.as(U.ownerA, `update public.medicines set description = 'Kept' where id = $1`, [first[0].id]);
+  const second = lines(first, 'a1,,,,,2,,,\nD1,Gauze,Cotton,Medical Device,OTC,3,20,,');
+  await send(U.staffA, second, [first[1].id]);
+  const after = await list();
+  assert.deepEqual(after.map((m) => [m.skuCode, m.quantityAvailable, m.description]), [['A1', 2, 'Kept'], ['C1', 9, ''], ['D1', 3, '']]);
+  assert.deepEqual((await rows(U.staffA, 'select summary from public.activity_log where pharmacy_id = $1 order by id desc limit 3', [D])).map((r) => r.summary),
+    ['Added Gauze (D1).', 'Updated Balm (A1).', 'Removed Syrup (B1).']);
+
+  // Anything wrong undoes all of it, the removals too.
+  await refused(send(U.staffA, second), /changed while you were reading/);
+  await refused(send(U.staffA, [{ id: first[1].id, mrp: 1 }], [after[1].id]), /changed while you were reading/);
+  await refused(send(U.staffA, [{ id: after[0].id, selling_price: 60 }], [after[1].id]), /price_within_mrp/);
+  await refused(send(U.staffA, { not: 'a list' }), /could not be read/);
+  assert.deepEqual(await list(), after);
+
+  // Nobody reaches another pharmacy, whichever way they ask.
+  const [theirs] = (await db.system('select id, brand_name from public.medicines where pharmacy_id = $1 limit 1', [A])).rows;
+  await refused(send(U.ownerB, []), /don’t have access/);
+  await refused(send(U.admin, []), /don’t have access/);
+  await refused(send(null, []), DENIED);
+  await refused(send(U.staffA, [{ id: theirs.id, brand_name: 'Taken' }]), /changed while you were reading/);
+  await send(U.staffA, [{ id: after[0].id, pharmacy_id: B, sku_code: 'MOVED', quantity_available: 1 }], [theirs.id]);
+  assert.deepEqual((await db.system('select id, brand_name from public.medicines where id = $1', [theirs.id])).rows, [theirs]);
+  assert.deepEqual((await list()).map((m) => [m.skuCode, m.quantityAvailable]), [['A1', 1], ['C1', 9], ['D1', 3]]);
+
+  await db.system('update public.plans set paid_until = private.today() - 1 where pharmacy_id = $1', [D]);
+  await refused(send(U.ownerA, [], [after[0].id]), /plan has ended/);
+});
+
+test('the app knows every medicine column and every stock rule', async () => {
+  const columns = (await db.system(`select attname from pg_attribute where attrelid = 'public.medicines'::regclass and attnum > 0 and not attisdropped`)).rows.map((r) => r.attname);
+  assert.deepEqual([...Object.values(MEDICINE_COLUMNS), 'id', 'pharmacy_id', 'sku_key', 'is_imported', 'created_at', 'updated_at'].sort(), columns.sort());
+  const rules = (await db.system(`select conname from pg_constraint where conrelid = 'public.medicines'::regclass and contype in ('c', 'u')`)).rows.map((r) => r.conname);
+  assert.ok(rules.length > 5);
+  for (const name of rules) assert.ok(brokenRule(`new row for relation "medicines" violates check constraint "${name}"`), name);
+});
+
+test('a stock file is read exactly, and says what it could not read', () => {
+  const read = (body) => parseMedicineCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,best_before_date,description\n${body}`, []);
+  const why = (body) => read(body).skipped.join();
+  const rest = 'x,OTC,OTC,1,10';
+  assert.deepEqual(
+    read(`A,"Balm, ""Big""",${rest},31/03/2028,"two\nlines"\nB,4" bandage,${rest},,`).items.map((m) => [m.brandName, m.bestBeforeDate, m.description]),
+    [['Balm, "Big"', '2028-03-31', 'two\nlines'], ['4" bandage', '', '']]
+  );
+  assert.match(why(`A,"Balm,${rest}\nB,Next,${rest}`), /never closed/);
+  assert.match(why(`A,Balm,${rest},2028-02-31,`), /Row 2, Balm: best-before date/);
+  assert.match(why(`\nA,Balm,x,OTC,OTC,1.5,10`), /Row 3, Balm: quantity “1.5” is not a whole number/);
+  assert.match(why(`A,Balm,x,OTC,OTC,1,999999999`), /too large/);
+  assert.match(why(`A,${'b'.repeat(201)},${rest}`), /longer than 200/);
 });

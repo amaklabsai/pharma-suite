@@ -20,6 +20,7 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
 | `/pharmacies/<address>` | What is still missing, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
+| `/pharmacies/<address>/stock` | Its stock list: add, edit, import a CSV file, and confirm it against the shelf. Owners and staff |
 | `/pharmacies/<address>/store` | Its store and licence details. Owners edit, staff read |
 | `/pharmacies/<address>/pharmacist` | Its registered pharmacist, with the photo |
 | `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
@@ -42,7 +43,7 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 
 ## Database
 
-The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, and publishing use them. Stock, questions, orders and the public page do not yet.
+The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, stock and publishing use them. Questions, orders and the public page do not yet.
 
 They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file that is already live: add a new one, test it, then apply it.
 
@@ -52,6 +53,8 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - Load public pages without a session. A signed-in person can't read another pharmacy, even a live one.
 - `missing_details` in the access rules and `missingDetails` in `src/lib/disclosures.ts` are the same list. Change both; a test compares them.
 - `src/lib/details.ts` maps the form fields to their columns. A refused save changes no rows and gives no error, so check the rows that come back.
+- `src/lib/medicines.ts` does the same for stock, and puts the database's stock rules into plain words. A test checks that no column or rule is left out.
+- `import_stock` saves a whole stock file or none of it, and removes only the medicines the person was shown. A code or medicine that changed meanwhile stops it.
 - Pharmacist photos are public files under `<pharmacy id>/`. Replacing one uploads a new file, then removes the old one.
 
 ## Sign-in
@@ -76,4 +79,4 @@ insert into public.platform_admins (user_id) select id from auth.users where ema
 
 ## Not ready for real use
 
-Stock, questions and orders are kept in one browser, not in the database. So a pharmacy in the database can't be published yet, because that needs a confirmed stock list, and its public page doesn't show its saved details. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
+Questions and orders are kept in one browser, not in the database. A pharmacy in the database can be published, but its public page doesn't show its saved details or stock yet, so don't give anyone the address. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. Don't enter real customer details. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.

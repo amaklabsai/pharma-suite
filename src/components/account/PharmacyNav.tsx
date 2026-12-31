@@ -36,6 +36,7 @@ export function PharmacyNav({ slug }: { slug: string }) {
       <ul className="flex w-max gap-1 rounded-control bg-tint p-1">
         {[
           [home, 'Overview'],
+          [`${home}/stock`, 'Stock'],
           [`${home}/store`, 'Store and licence'],
           [`${home}/pharmacist`, 'Pharmacist'],
         ].map(([href, label]) => (

@@ -31,6 +31,7 @@ import { SignIn } from './SignIn';
 import { Stock } from './Stock';
 import { StoreForm } from './StoreForm';
 import { Today } from './Today';
+import { useBrowserStock } from './use-browser-stock';
 
 export type SectionKey = 'today' | 'stock' | 'prescriptions' | 'inquiries' | 'store' | 'pharmacist' | 'qr' | 'audit' | 'activity';
 
@@ -84,6 +85,7 @@ export function Dashboard() {
     signOut,
     resetDemoData,
   } = useApp();
+  const stock = useBrowserStock();
   const toast = useToast();
   const [section, setSection] = useState<SectionKey>('today');
 
@@ -197,7 +199,7 @@ export function Dashboard() {
           ) : (
             <>
               {section === 'today' && <Today />}
-              {section === 'stock' && <Stock />}
+              {section === 'stock' && <Stock store={stock} />}
               {section === 'prescriptions' && <Prescriptions />}
               {section === 'inquiries' && <Inquiries />}
               {section === 'store' && (

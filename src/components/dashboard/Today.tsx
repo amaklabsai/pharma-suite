@@ -11,6 +11,7 @@ import { RULE_CHANGES, freshnessText, localDate } from '@/lib/labels';
 import { ConfirmStock } from './ConfirmStock';
 import { SectionTitle } from '@/components/SectionTitle';
 import type { SectionKey } from './Dashboard';
+import { useBrowserStock } from './use-browser-stock';
 
 interface Todo {
   tone: Tone;
@@ -23,6 +24,7 @@ const daysUntil = (ymd: string) => Math.ceil((new Date(`${ymd}T23:59:59`).getTim
 
 export function Today() {
   const app = useApp();
+  const stock = useBrowserStock();
   const { storeProfile: s, pharmacistProfile: p, medicines, inquiries, rxOrders, auditLogs, packageTier, missing } = app;
   const [confirming, setConfirming] = useState(false);
   const fresh = freshnessText(s.stockLastUpdatedAt);
@@ -166,7 +168,7 @@ export function Today() {
           </section>
         )}
       </div>
-      <ConfirmStock open={confirming} onClose={() => setConfirming(false)} />
+      <ConfirmStock store={stock} open={confirming} onClose={() => setConfirming(false)} />
     </>
   );
 }

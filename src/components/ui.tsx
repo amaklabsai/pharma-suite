@@ -246,9 +246,10 @@ interface ToastMessage {
   id: number;
   text: string;
   undo?: () => void;
+  failed?: boolean;
 }
 
-const ToastContext = createContext<(text: string, undo?: () => void) => void>(() => {});
+const ToastContext = createContext<(text: string, undo?: () => void, failed?: boolean) => void>(() => {});
 
 export const useToast = () => useContext(ToastContext);
 
@@ -258,11 +259,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const present = usePresence(open, 300);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const show = useCallback((text: string, undo?: () => void) => {
+  const show = useCallback((text: string, undo?: () => void, failed?: boolean) => {
     clearTimeout(timer.current);
-    setMessage({ id: Date.now(), text, undo });
+    setMessage({ id: Date.now(), text, undo, failed });
     setOpen(true);
-    timer.current = setTimeout(() => setOpen(false), undo ? 8000 : 4000);
+    timer.current = setTimeout(() => setOpen(false), undo || failed ? 8000 : 4000);
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -280,7 +281,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
             className="pointer-events-auto flex min-h-12 max-w-full items-center gap-3 rounded-control bg-ink py-1.5 pl-4 pr-4 text-white shadow-[0_12px_32px_rgb(21_24_30/0.28)]"
           >
-            <CheckCircle size={20} weight="fill" aria-hidden="true" className="shrink-0" />
+            {message.failed ? (
+              <WarningCircle size={20} weight="fill" aria-hidden="true" className="shrink-0" />
+            ) : (
+              <CheckCircle size={20} weight="fill" aria-hidden="true" className="shrink-0" />
+            )}
             <span className="min-w-0 [overflow-wrap:anywhere]">{message.text}</span>
             {message.undo && (
               <button

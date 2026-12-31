@@ -26,3 +26,11 @@ export function authMessage(error: AuthError): string {
 /** The database writes its refusals in plain words. A failed request has no code. */
 export const databaseMessage = (error: PostgrestError) =>
   !error.code ? NO_CONNECTION : /permission denied|row-level security/.test(error.message) ? 'You’re not allowed to do that.' : error.message;
+
+/** The same for saving a form that stays open. The API refuses outright only when there is no session. */
+export const saveMessage = (error: PostgrestError) =>
+  /permission denied/.test(error.message)
+    ? 'Nothing was saved, because you are signed out. Sign in again in another tab, then save here.'
+    : /row-level security/.test(error.message)
+      ? 'Nothing was saved. The plan may have ended, or you no longer have access.'
+      : databaseMessage(error);
