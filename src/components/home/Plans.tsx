@@ -1,0 +1,82 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Check } from '@phosphor-icons/react';
+import { Segmented } from '@/components/ui';
+import { askHref } from '@/lib/business';
+import { TIER_LABELS, formatINR } from '@/lib/compliance';
+import { EXTRA_PREMISES_DISCOUNT, PLANS, SETUP_FEE } from '@/lib/plans';
+
+const rupees = (n: number) => formatINR(n).replace(/\.00$/, '');
+
+export function Plans() {
+  const [paid, setPaid] = useState<'year' | 'month'>('year');
+
+  return (
+    <section id="plans" className="wrap mt-20 sm:mt-28">
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+        <div>
+          <h2 className="title">Plans and prices</h2>
+          <p className="mt-2 text-lg text-muted">For one licensed store. Each plan includes everything in the one above it.</p>
+        </div>
+        <Segmented
+          label="How you pay"
+          value={paid}
+          onChange={setPaid}
+          options={[
+            { value: 'year', label: 'Yearly' },
+            { value: 'month', label: 'Monthly' },
+          ]}
+        />
+      </div>
+
+      <ul className="mt-8 divide-y divide-line border-y border-line">
+        {PLANS.map((p) => {
+          const { name } = TIER_LABELS[p.tier];
+          const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy, paid ${paid === 'year' ? 'yearly' : 'monthly'}.`);
+          return (
+            <li key={p.tier} className="grid gap-x-12 gap-y-6 py-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,0.75fr)]">
+              <div>
+                <h3 className="text-[1.625rem] font-semibold leading-tight tracking-[-0.018em]">{name}</h3>
+                <p className="mt-2 max-w-[26em] text-muted">{p.who}</p>
+              </div>
+              <ul className="order-last space-y-2.5 lg:order-none">
+                {p.adds.map((a) => (
+                  <li key={a} className="flex gap-3">
+                    <Check size={20} weight="bold" aria-hidden="true" className="mt-0.5 shrink-0 text-blue" />
+                    <span className="min-w-0">{a}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="lg:text-right">
+                <p>
+                  <span className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">{rupees(p[paid])}</span>{' '}
+                  <span className="ml-1 text-muted">a {paid}</span>
+                </p>
+                <p className="mt-2 text-muted">
+                  {paid === 'year' ? `${rupees(p.month * 12 - p.year)} less than paying monthly` : `${rupees(p.year)} if you pay yearly`}
+                </p>
+                {ask && (
+                  <a href={ask} className="btn btn-soft mt-5">
+                    Ask about {name}
+                  </a>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <dl className="mt-8 grid gap-x-20 gap-y-6 sm:grid-cols-2">
+        <div>
+          <dt className="font-semibold">More than one store?</dt>
+          <dd className="mt-1 text-muted">Each licensed store has its own page and plan. Every store after the first costs {EXTRA_PREMISES_DISCOUNT}% less.</dd>
+        </div>
+        <div>
+          <dt className="font-semibold">Want us to set it up?</dt>
+          <dd className="mt-1 text-muted">For {rupees(SETUP_FEE)}, paid once, we enter your details and prepare your first stock file.</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

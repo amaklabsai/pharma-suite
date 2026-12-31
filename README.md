@@ -15,7 +15,7 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 
 | Address | What it is |
 | --- | --- |
-| `/` | Home, and the pharmacies set up in this browser |
+| `/` | The landing page: what it does, plans and prices, how to reach you, and any pharmacies tried out in this browser |
 | `/start` | Try setting up a pharmacy, kept in this browser only |
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
@@ -70,6 +70,12 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - Withdrawing consent wipes the person's details at once. The reference and time stay as proof.
 - `private.delete_old_details` runs every night through `pg_cron` and deletes questions a year old. Orders and prescriptions must be kept five years, so the first are due in 2032. Deleting them, files included, still has to be written before then.
 - Nobody is emailed or called automatically, neither staff about a new order nor customers about a decision.
+
+### The home page
+
+- `src/lib/business.ts` holds the name, WhatsApp number, phone, email and hours shown on it. Blank ones are left out, and with no way to reach you the contact section and "Ask" buttons are left out too.
+- `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: the counter sign, hospital prices (PTR and PTC), a pharmacy's own web address, and public pages in Hindi.
+- Nothing is sold online. An admin creates the pharmacy and sets how long its plan is paid.
 
 ## Sign-in
 
