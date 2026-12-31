@@ -131,6 +131,9 @@ export interface RxOrderItem {
   countryOfOrigin: string;
   bestBeforeDate: string;
   netQuantityLmpc: string;
+  /** As they were when it was ordered. Null when the owner had not given the rate. */
+  gstRate?: number | null;
+  hsnCode?: string;
 }
 
 export interface Rule65Checklist {
@@ -156,7 +159,9 @@ export interface RxOrderRecord {
   prescriberName: string;
   prescriberRegNo: string;
   rxFileName: string;
+  /** Kept in the browser only. A published pharmacy's prescriptions are files at rxUploadPath. */
   rxFileDataUrl?: string;
+  rxUploadPath?: string | null;
   items: RxOrderItem[];
   totalMrp: number;
   totalPayable: number;

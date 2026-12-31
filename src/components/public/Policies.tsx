@@ -9,7 +9,7 @@ import { NOT_PROVIDED } from '@/lib/disclosures';
 import { telHref } from '@/lib/labels';
 
 export function Policies() {
-  const { hydrated, storeProfile: s, answers: forms, delivers: delivery } = useApp();
+  const { hydrated, live, storeProfile: s, answers: forms, delivers: delivery } = useApp();
   const audit = getAuditStatus(s.darkPatternAuditState, s.darkPatternAuditCompletedAt);
 
   return (
@@ -36,7 +36,18 @@ export function Policies() {
             </ul>
           </>
         ) : (
-          <p>There are no forms here, so the website does not collect your personal details.</p>
+          <>
+            <p>There are no forms here now, so the website does not collect your personal details.</p>
+            {live && (
+              <p>
+                If you wrote to us here before, you can{' '}
+                <Link href="/inquiry" className="link">
+                  withdraw your consent
+                </Link>{' '}
+                with your reference number.
+              </p>
+            )}
+          </>
         )}
       </Section>
 

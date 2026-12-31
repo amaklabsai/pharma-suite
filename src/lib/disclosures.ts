@@ -10,7 +10,7 @@ export interface Gap {
   to: 'store' | 'pharmacist' | 'stock';
 }
 
-export function fullAddress(s: StoreProfile): string {
+export function fullAddress(s: StoreDetails): string {
   if (!s.premisesAddress.trim()) return '';
   return [s.premisesAddress, s.revenueDistrict, `${s.stateName} ${s.pincode}`.trim()].filter(Boolean).join(', ');
 }
@@ -66,5 +66,5 @@ export function deliveryGaps(s: StoreDetails, p: PharmacistDetails): string[] {
 }
 
 /** How a pharmacist appears in the activity log and on a cash memo. Null until both details are given. */
-export const pharmacistActor = (p: PharmacistProfile) =>
+export const pharmacistActor = (p: PharmacistDetails) =>
   p.fullName.trim() && p.registrationNumber.trim() ? `${p.fullName.trim()} (${p.registrationNumber.trim()})` : null;

@@ -7,7 +7,8 @@ import { cx } from '@/components/ui';
 
 const unsaved = () => document.querySelector('[data-dirty="true"]') !== null;
 
-export function PharmacyNav({ slug }: { slug: string }) {
+/** Counts are of what is waiting. Undefined leaves the tab out. */
+export function PharmacyNav({ slug, questions, orders }: { slug: string; questions?: number; orders?: number }) {
   const pathname = usePathname();
   const home = `/pharmacies/${slug}`;
 
@@ -31,16 +32,24 @@ export function PharmacyNav({ slug }: { slug: string }) {
     };
   }, []);
 
+  useEffect(() => {
+    document.querySelector('[data-active-tab="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+  }, [pathname]);
+
+  const tabs: { href: string; label: string; waiting?: number }[] = [
+    { href: home, label: 'Overview' },
+    ...(questions === undefined ? [] : [{ href: `${home}/questions`, label: 'Questions', waiting: questions }]),
+    ...(orders === undefined ? [] : [{ href: `${home}/orders`, label: 'Orders', waiting: orders }]),
+    { href: `${home}/stock`, label: 'Stock' },
+    { href: `${home}/store`, label: 'Store and licence' },
+    { href: `${home}/pharmacist`, label: 'Pharmacist' },
+  ];
+
   return (
     <nav aria-label="Pharmacy" className="scroll-x mb-10 mt-5">
       <ul className="flex w-max gap-1 rounded-control bg-tint p-1">
-        {[
-          [home, 'Overview'],
-          [`${home}/stock`, 'Stock'],
-          [`${home}/store`, 'Store and licence'],
-          [`${home}/pharmacist`, 'Pharmacist'],
-        ].map(([href, label]) => (
-          <li key={href}>
+        {tabs.map(({ href, label, waiting = 0 }) => (
+          <li key={href} data-active-tab={pathname === href}>
             <Link
               href={href}
               aria-current={pathname === href ? 'page' : undefined}
@@ -50,6 +59,12 @@ export function PharmacyNav({ slug }: { slug: string }) {
               )}
             >
               {label}
+              {waiting > 0 && (
+                <span className="ml-2 min-w-6 rounded-full bg-blue px-1.5 text-center text-sm font-semibold leading-6 text-white">
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
             </Link>
           </li>
         ))}

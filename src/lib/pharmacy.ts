@@ -1,8 +1,11 @@
 import 'server-only';
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { getMembership, getMemberships, requireUser } from './access';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow, type PharmacistDetails, type Row, type StoreDetails } from './details';
+import { hasTier } from './compliance';
 import { serverClient } from './supabase/server';
+import type { PackageTier } from './types';
 
 /** Every page under /pharmacies/<address> calls this first. No membership means show NoAccess. */
 export async function openPharmacy(slug: string, page = '') {
@@ -62,3 +65,29 @@ export async function getStockDate(pharmacyId: string): Promise<string> {
   if (error) throw new Error(`Could not read when the stock was checked: ${error.message}`);
   return data.stock_last_updated_at ?? '';
 }
+
+export interface Waiting {
+  /** Not answered yet, and how many of those are complaints. Null when this pharmacy has no use for the page. */
+  questions: { new: number; complaints: number } | null;
+  /** Not checked yet. */
+  orders: { new: number } | null;
+}
+
+/** What customers sent that nobody has looked at. A package that no longer includes a page still shows it while it holds records. */
+export const getWaiting = cache(async (pharmacyId: string, tier: PackageTier): Promise<Waiting> => {
+  const db = await serverClient();
+  const count = async (table: 'inquiries' | 'rx_orders', match: Record<string, string> = {}) => {
+    const { count: n, error } = await db.from(table).select('id', { count: 'exact', head: true }).match({ pharmacy_id: pharmacyId, ...match });
+    // The rest of the page matters more than a number on a tab.
+    if (error) console.error(`Could not count ${table}: ${error.message}`);
+    return n ?? 0;
+  };
+  const [fresh, complaints, orders, anyQuestion, anyOrder] = await Promise.all([
+    count('inquiries', { status: 'new' }),
+    count('inquiries', { status: 'new', topic: 'complaint' }),
+    count('rx_orders', { verification_status: 'pending' }),
+    hasTier(tier, 'growth') || count('inquiries'),
+    hasTier(tier, 'pro') || count('rx_orders'),
+  ]);
+  return { questions: anyQuestion ? { new: fresh, complaints } : null, orders: anyOrder ? { new: orders } : null };
+});

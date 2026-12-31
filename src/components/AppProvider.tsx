@@ -24,8 +24,10 @@ import {
 } from '@/lib/data/adapter';
 import { DATA_MODE_EVENT, getDataMode } from '@/lib/data/data-mode';
 import { hasTier } from '@/lib/compliance';
+import { NO_CHECKS, type NewInquiry, type NewOrder, type Sent } from '@/lib/customer-records';
 import { unpackStock, type PackedStock } from '@/lib/medicines';
 import type { PublicPharmacy } from '@/lib/public-pharmacy';
+import { NO_CONNECTION } from '@/lib/sign-in';
 import { contactGaps, deliveryGaps, missingDetails, pharmacistActor, type Gap } from '@/lib/disclosures';
 
 /** A published pharmacy from the database. Its stock follows after the rest of the page, or null if that failed. */
@@ -68,10 +70,11 @@ interface AppContextValue {
   deleteMedicine: (id: string) => void;
   bulkImportMedicines: (items: MedicineItem[], replaceExisting: boolean) => void;
   confirmStock: (checkedBy: string) => void;
-  submitInquiry: (inquiry: Omit<InquiryRecord, 'id' | 'referenceCode' | 'consentTimestamp' | 'consentNoticeVersion' | 'status' | 'createdAt'>) => InquiryRecord;
-  withdrawInquiryConsent: (referenceCode: string) => boolean;
+  submitInquiry: (inquiry: NewInquiry) => Promise<Sent<InquiryRecord>>;
+  /** The value is false when no question has this reference. */
+  withdrawInquiryConsent: (referenceCode: string) => Promise<Sent<boolean>>;
   updateInquiryStatus: (id: string, status: InquiryRecord['status']) => void;
-  submitRxOrder: (order: Omit<RxOrderRecord, 'id' | 'orderCode' | 'consentTimestamp' | 'verificationStatus' | 'rule65Checklist' | 'verifiedByPharmacist' | 'verifiedAt' | 'rejectionReason' | 'retentionUntil' | 'createdAt'>) => RxOrderRecord;
+  submitRxOrder: (order: NewOrder) => Promise<Sent<RxOrderRecord>>;
   reviewRxOrder: (
     orderId: string,
     decision: 'approved' | 'rejected',
@@ -82,6 +85,15 @@ interface AppContextValue {
   signIn: (name: string) => void;
   signOut: () => void;
   resetDemoData: () => void;
+}
+
+/** Loaded only when a form is sent, so reading the pages stays light. */
+async function online<T>(send: (forms: typeof import('@/lib/customer-forms')) => Promise<Sent<T>>): Promise<Sent<T>> {
+  try {
+    return await send(await import('@/lib/customer-forms'));
+  } catch {
+    return { ok: false, message: NO_CONNECTION };
+  }
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -301,12 +313,8 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
   );
 
   const submitInquiry = useCallback(
-    (
-      payload: Omit<
-        InquiryRecord,
-        'id' | 'referenceCode' | 'consentTimestamp' | 'consentNoticeVersion' | 'status' | 'createdAt'
-      >
-    ): InquiryRecord => {
+    async (payload: NewInquiry): Promise<Sent<InquiryRecord>> => {
+      if (live) return online((forms) => forms.sendInquiry(slug, payload));
       const now = new Date().toISOString();
       const record: InquiryRecord = {
         ...payload,
@@ -331,20 +339,23 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
           ...prev.auditLogs,
         ].slice(0, 100),
       }));
-      return record;
+      return { ok: true, value: record };
     },
-    [commit, state.inquiries]
+    [commit, live, slug, state.inquiries]
   );
 
   const withdrawInquiryConsent = useCallback(
-    (referenceCode: string): boolean => {
+    async (referenceCode: string): Promise<Sent<boolean>> => {
       const trimmed = referenceCode.trim().toUpperCase();
+      if (live) return online((forms) => forms.withdrawInquiry(slug, trimmed));
       const matches = (inq: InquiryRecord) => inq.referenceCode.toUpperCase() === trimmed;
-      if (!state.inquiries.some(matches)) return false;
+      if (!state.inquiries.some(matches)) return { ok: true, value: false };
       commit((prev) => ({
         ...prev,
         inquiries: prev.inquiries.map((inq) =>
-          matches(inq) ? { ...inq, status: 'withdrawn' as const } : inq
+          matches(inq)
+            ? { ...inq, status: 'withdrawn' as const, patientName: 'Removed', phone: '', email: '', medicineQuery: 'Removed', notes: '' }
+            : inq
         ),
         auditLogs: [
           makeAuditLog(
@@ -352,14 +363,14 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
             'CONSENT_WITHDRAWN',
             'inquiry',
             trimmed,
-            'Consent withdrawn. Do not contact this person.'
+            'Consent withdrawn. Their details were removed.'
           ),
           ...prev.auditLogs,
         ].slice(0, 100),
       }));
-      return true;
+      return { ok: true, value: true };
     },
-    [commit, state.inquiries]
+    [commit, live, slug, state.inquiries]
   );
 
   const updateInquiryStatus = useCallback(
@@ -386,21 +397,8 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
   );
 
   const submitRxOrder = useCallback(
-    (
-      payload: Omit<
-        RxOrderRecord,
-        | 'id'
-        | 'orderCode'
-        | 'consentTimestamp'
-        | 'verificationStatus'
-        | 'rule65Checklist'
-        | 'verifiedByPharmacist'
-        | 'verifiedAt'
-        | 'rejectionReason'
-        | 'retentionUntil'
-        | 'createdAt'
-      >
-    ): RxOrderRecord => {
+    async (payload: NewOrder): Promise<Sent<RxOrderRecord>> => {
+      if (live) return online((forms) => forms.sendOrder(slug, payload));
       const now = new Date();
       const retention = new Date(now);
       retention.setFullYear(retention.getFullYear() + 5);
@@ -410,14 +408,7 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
         orderCode: newReference('RX', state.rxOrders.map((o) => o.orderCode)),
         consentTimestamp: now.toISOString(),
         verificationStatus: 'pending',
-        rule65Checklist: {
-          prescriberIdentityVerified: false,
-          patientIdentityVerified: false,
-          rxDateWithinLimit: false,
-          dosageAndQtyLegible: false,
-          noSubstitutionLocked: false,
-          notExcludedSchedule: false,
-        },
+        rule65Checklist: NO_CHECKS,
         verifiedByPharmacist: null,
         verifiedAt: null,
         rejectionReason: null,
@@ -438,9 +429,9 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
           ...prev.auditLogs,
         ].slice(0, 100),
       }));
-      return record;
+      return { ok: true, value: record };
     },
-    [commit, state.rxOrders]
+    [commit, live, slug, state.rxOrders]
   );
 
   const reviewRxOrder = useCallback(
@@ -529,10 +520,9 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
     () => (live ? [] : missingDetails(storeProfile, pharmacistProfile, medicines.length)),
     [live, storeProfile, pharmacistProfile, medicines]
   );
-  // Questions and orders are still kept in the browser. On a live page they would never reach the pharmacy.
-  const reachable = !live && contactGaps(storeProfile).length === 0;
-  const answers = hasTier(packageTier, 'growth') && reachable;
-  const delivers = hasTier(packageTier, 'pro') && reachable && deliveryGaps(storeProfile, pharmacistProfile).length === 0;
+  const reachable = contactGaps(storeProfile).length === 0;
+  const answers = live ? live.open.questions : hasTier(packageTier, 'growth') && reachable;
+  const delivers = live ? live.open.delivery : hasTier(packageTier, 'pro') && reachable && deliveryGaps(storeProfile, pharmacistProfile).length === 0;
 
   return (
     <AppContext.Provider

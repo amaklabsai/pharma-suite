@@ -18,7 +18,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           <h1 className="title">Sign-in is not set up yet</h1>
-          <p className="mt-3 text-lg text-muted">This copy of the app has no database address. Copy .env.example to .env.local and fill it in.</p>
+          <p className="mt-3 text-lg text-muted">This copy of the app has no database address. Add the two values listed in .env.example: to .env.local on a computer, or to the environment variables of the hosting service. Then build it again.</p>
           <Link href="/" className="btn btn-primary mt-7">
             Back to the start
           </Link>

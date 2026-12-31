@@ -1,5 +1,4 @@
 const MAX_BYTES = 8 * 1024 * 1024;
-const MAX_PDF_BYTES = 1.5 * 1024 * 1024;
 
 const toDataUrl = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -9,10 +8,10 @@ const toDataUrl = (file: Blob) =>
     reader.readAsDataURL(file);
   });
 
-/** Reads a photo or PDF for upload. Photos are scaled down so phone pictures fit in storage. Throws a message fit to show. */
-export async function readUpload(file: File, { maxSide = 1600, pdf = true } = {}): Promise<string> {
+/** Reads a photo or PDF for upload. Photos are scaled down to send quickly. Throws a message fit to show. The PDF limit suits browser storage. */
+export async function readUpload(file: File, { maxSide = 1600, pdf = true, pdfMb = 1.5 } = {}): Promise<string> {
   if (pdf && file.type === 'application/pdf') {
-    if (file.size > MAX_PDF_BYTES) throw new Error('This PDF is over 1.5 MB. Upload a photo of the page instead.');
+    if (file.size > pdfMb * 1024 * 1024) throw new Error(`This PDF is over ${pdfMb} MB. Upload a photo of the page instead.`);
     return toDataUrl(file);
   }
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error(`Choose a JPG or PNG photo${pdf ? ' or a PDF' : ''}.`);

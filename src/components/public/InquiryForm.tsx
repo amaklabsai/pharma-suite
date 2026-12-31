@@ -29,6 +29,10 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
+  // Two quick taps can both arrive before the button is drawn as busy.
+  const busy = useRef(false);
+  const [refused, setRefused] = useState('');
   const [receipt, setReceipt] = useState<InquiryRecord | null>(null);
   const receiptHeading = useRef<HTMLHeadingElement>(null);
 
@@ -45,7 +49,7 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
           {null}
         </TierGate>
         {/* People who already wrote in can always take their consent back. */}
-        {inquiries.length > 0 && (
+        {(live || inquiries.length > 0) && (
           <div className="wrap max-w-2xl! pb-10">
             <WithdrawConsent />
           </div>
@@ -60,8 +64,9 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
     setErrors(({ [key]: _fixed, ...rest }) => rest);
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy.current) return;
     const next: Record<string, string> = {};
     if (form.patientName.trim().length < 2) next.patientName = 'Enter your name.';
     if (!isPhone(form.phone)) next.phone = 'Enter a 10-digit phone number.';
@@ -69,20 +74,25 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
     if (form.medicineQuery.trim().length < 3) next.medicineQuery = complaint ? 'Tell us what went wrong.' : 'Enter the medicine name.';
     if (!consent) next.consent = 'required';
     setErrors(next);
+    setRefused('');
     if (Object.keys(next).length > 0) return focusFirstError();
-    setReceipt(
-      submitInquiry({
-        ...form,
-        topic,
-        patientName: form.patientName.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        medicineQuery: form.medicineQuery.trim(),
-        notes: form.notes.trim(),
-        consentLanguage: lang,
-        consentGiven: true,
-      })
-    );
+    busy.current = true;
+    setSending(true);
+    const sent = await submitInquiry({
+      ...form,
+      topic,
+      patientName: form.patientName.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      medicineQuery: form.medicineQuery.trim(),
+      notes: form.notes.trim(),
+      consentLanguage: lang,
+      consentGiven: true,
+    });
+    busy.current = false;
+    setSending(false);
+    if (sent.ok) setReceipt(sent.value);
+    else setRefused(sent.message);
   };
 
   if (receipt) {
@@ -193,8 +203,13 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
             invalid={Boolean(errors.consent)}
           />
           <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={!hydrated}>
-            {complaint ? 'Send complaint' : 'Send question'}
+            {sending ? 'Sending…' : complaint ? 'Send complaint' : 'Send question'}
           </button>
+          {refused && (
+            <Note tone="bad" role="alert">
+              {refused}
+            </Note>
+          )}
         </form>
       </div>
 
@@ -234,23 +249,29 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
 }
 
 function WithdrawConsent() {
-  const { storeProfile: s, withdrawInquiryConsent } = useApp();
+  const { hydrated, storeProfile: s, withdrawInquiryConsent } = useApp();
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <section>
       <h2 className="heading">Withdraw your consent</h2>
-      <p className="mt-2 text-muted">Enter the reference from your receipt and we stop using your details.</p>
+      <p className="mt-2 text-muted">Enter the reference from your receipt and we remove your details.</p>
       <form
         noValidate
         className="mt-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           const ref = code.trim().toUpperCase();
           if (!ref) return setResult({ ok: false, text: 'Enter your reference, for example INQ-2026-041205.' });
-          if (withdrawInquiryConsent(ref)) {
+          setBusy(true);
+          const done = await withdrawInquiryConsent(ref);
+          setBusy(false);
+          if (!done.ok) setResult({ ok: false, text: done.message });
+          else if (done.value) {
             setCode('');
-            setResult({ ok: true, text: `Consent withdrawn for ${ref}. We won’t contact you about it again.` });
+            setResult({ ok: true, text: `Consent withdrawn for ${ref}. We removed your details and won’t contact you about it again.` });
           } else {
             setResult({ ok: false, text: `We can’t find ${ref}. Check the reference${s.grievanceOfficerPhone ? ` or call ${s.grievanceOfficerPhone}` : ''}.` });
           }
@@ -272,8 +293,8 @@ function WithdrawConsent() {
             />
           )}
         </Field>
-        <button type="submit" className="btn btn-soft mt-3">
-          Withdraw consent
+        <button type="submit" className="btn btn-soft mt-3" disabled={!hydrated}>
+          {busy ? 'Withdrawing…' : 'Withdraw consent'}
         </button>
         <div role="status">{result?.ok && <Note tone="ok" className="mt-4">{result.text}</Note>}</div>
       </form>

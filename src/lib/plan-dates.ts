@@ -21,3 +21,10 @@ export type PageState = 'live' | 'draft' | 'suspended' | 'unpaid';
 /** Same rule as live_pharmacies() in the database. */
 export const pageState = (publishedAt: string | null, suspendedAt: string | null, paidUntil: string): PageState =>
   suspendedAt ? 'suspended' : !publishedAt ? 'draft' : paidUntil < indianDate(-30) ? 'unpaid' : 'live';
+
+/** Bills are numbered within a financial year, which starts on 1 April in India. */
+export function financialYear(iso: string) {
+  const [y, m] = toIndianDate(iso).split('-').map(Number);
+  const from = m >= 4 ? y : y - 1;
+  return { label: `${String(from).slice(2)}-${String(from + 1).slice(2)}`, start: `${from}-04-01T00:00:00+05:30` };
+}

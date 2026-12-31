@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { StoreLink as Link } from '@/components/StoreLink';
 import { MagnifyingGlass, Minus, Plus, Printer, UploadSimple } from '@phosphor-icons/react';
 import { useApp } from '@/components/AppProvider';
@@ -9,6 +10,7 @@ import { Check, Facts, Field, FieldError, Note, Status, focusFirstError } from '
 import { STATUTORY_HELPLINES, countLabel, formatDateIN, formatINR, isPublicItem, validateRxAgeDays } from '@/lib/compliance';
 import { deliveryBlock, isEmail, isPhone, localDate, needsPrescription } from '@/lib/labels';
 import { readUpload } from '@/lib/read-upload';
+import { NO_CONNECTION } from '@/lib/sign-in';
 import type { MedicineItem, RxOrderRecord, SubmittedFor } from '@/lib/types';
 import { ConsentNotice, SubmittedForField } from './ConsentNotice';
 
@@ -20,7 +22,8 @@ interface CartLine {
 const maxQuantity = (m: MedicineItem) => (m.quantityAvailable > 0 ? Math.min(m.quantityAvailable, 50) : 10);
 
 export function OrderForm({ addId }: { addId: string | null }) {
-  const { hydrated, live, dataVersion, delivers, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
+  const router = useRouter();
+  const { hydrated, live, stock, dataVersion, delivers, storeProfile: s, pharmacistProfile, medicines, submitRxOrder } = useApp();
   const [cart, setCart] = useState<{ id: string; quantity: number }[]>([]);
   const [form, setForm] = useState({
     submittedFor: 'self' as SubmittedFor,
@@ -39,16 +42,21 @@ export function OrderForm({ addId }: { addId: string | null }) {
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
+  // Two quick taps can both arrive before the button is drawn as busy.
+  const busy = useRef(false);
+  const [refused, setRefused] = useState('');
   const [placed, setPlaced] = useState<RxOrderRecord | null>(null);
+  const [upload, setUpload] = useState<'none' | 'sending' | 'done' | 'failed'>('none');
   const placedHeading = useRef<HTMLHeadingElement>(null);
 
   // Arriving from "Request delivery" on a medicine: add it once the live list has loaded.
   useEffect(() => {
-    if (!hydrated || !addId) return;
+    if (stock !== 'ready' || !addId) return;
     const m = medicines.find((x) => x.id === addId);
     if (m && isPublicItem(m) && !deliveryBlock(m)) setCart([{ id: m.id, quantity: 1 }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, addId, dataVersion]);
+  }, [stock, addId, dataVersion]);
 
   useEffect(() => {
     if (!placed) return;
@@ -88,12 +96,12 @@ export function OrderForm({ addId }: { addId: string | null }) {
   const setQuantity = (id: string, quantity: number) =>
     setCart((prev) => (quantity < 1 ? prev.filter((c) => c.id !== id) : prev.map((c) => (c.id === id ? { ...c, quantity } : c))));
 
-  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     e.target.value = '';
     if (!picked) return;
     try {
-      setFile({ name: picked.name, dataUrl: await readUpload(picked) });
+      setFile({ name: picked.name, dataUrl: await readUpload(picked, live ? { pdfMb: 10 } : {}) });
       clearError('file');
     } catch (error) {
       setFile(null);
@@ -101,8 +109,15 @@ export function OrderForm({ addId }: { addId: string | null }) {
     }
   };
 
-  const submit = (e: React.FormEvent) => {
+  const sendPrescription = async (path: string) => {
+    setUpload('sending');
+    const arrived = await import('@/lib/customer-forms').then((forms) => forms.uploadPrescription(path, file!.dataUrl)).catch(() => false);
+    setUpload(arrived ? 'done' : 'failed');
+  };
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy.current) return;
     const next: Record<string, string> = {};
     if (lines.length === 0) next.cart = 'Add at least one medicine.';
     const blocked = lines.find((l) => deliveryBlock(l.medicine));
@@ -124,55 +139,75 @@ export function OrderForm({ addId }: { addId: string | null }) {
     if (form.patientAddress.trim().length < 10) next.patientAddress = 'Enter the full address with house number and pincode.';
     if (!consent) next.consent = 'required';
     setErrors(next);
+    setRefused('');
     if (Object.keys(next).length > 0) return focusFirstError();
 
-    setPlaced(
-      submitRxOrder({
-        submittedFor: form.submittedFor,
-        patientName: form.patientName.trim(),
-        patientAddress: form.patientAddress.trim(),
-        patientPhone: form.patientPhone.trim(),
-        patientEmail: form.patientEmail.trim(),
-        deliveryDistrict: form.district,
-        rxType: form.rxType || 'acute',
-        rxIssueDate: needsRx ? form.rxIssueDate : '',
-        prescriberName: needsRx ? form.prescriberName.trim() : '',
-        prescriberRegNo: needsRx ? form.prescriberRegNo.trim() : '',
-        rxFileName: needsRx ? file!.name : '',
-        rxFileDataUrl: needsRx ? file!.dataUrl : undefined,
-        items: lines.map(({ medicine: m, quantity }) => ({
-          medicineId: m.id,
-          skuCode: m.skuCode,
-          brandName: m.brandName,
-          genericName: m.genericName,
-          quantity,
-          unitMrp: m.mrp,
-          unitPrice: m.sellingPrice,
-          priorPrice30d: m.priorPrice30d,
-          scheduleClass: m.scheduleClass,
-          countryOfOrigin: m.countryOfOrigin,
-          bestBeforeDate: m.bestBeforeDate,
-          netQuantityLmpc: m.netQuantityLmpc,
-        })),
-        totalMrp,
-        totalPayable: total,
-        returnShippingCost: returnCost,
-        noSubstitutionAcknowledged: noSubstitution,
-        consentLanguage: lang,
-        consentGiven: true,
-      })
-    );
+    busy.current = true;
+    setSending(true);
+    const sent = await submitRxOrder({
+      submittedFor: form.submittedFor,
+      patientName: form.patientName.trim(),
+      patientAddress: form.patientAddress.trim(),
+      patientPhone: form.patientPhone.trim(),
+      patientEmail: form.patientEmail.trim(),
+      deliveryDistrict: form.district,
+      rxType: form.rxType || 'acute',
+      rxIssueDate: needsRx ? form.rxIssueDate : '',
+      prescriberName: needsRx ? form.prescriberName.trim() : '',
+      prescriberRegNo: needsRx ? form.prescriberRegNo.trim() : '',
+      rxFileName: needsRx ? file!.name : '',
+      rxFileDataUrl: needsRx ? file!.dataUrl : undefined,
+      items: lines.map(({ medicine: m, quantity }) => ({
+        medicineId: m.id,
+        skuCode: m.skuCode,
+        brandName: m.brandName,
+        genericName: m.genericName,
+        quantity,
+        unitMrp: m.mrp,
+        unitPrice: m.sellingPrice,
+        priorPrice30d: m.priorPrice30d,
+        scheduleClass: m.scheduleClass,
+        countryOfOrigin: m.countryOfOrigin,
+        bestBeforeDate: m.bestBeforeDate,
+        netQuantityLmpc: m.netQuantityLmpc,
+      })),
+      totalMrp,
+      totalPayable: total,
+      returnShippingCost: returnCost,
+      noSubstitutionAcknowledged: noSubstitution,
+      consentLanguage: lang,
+      consentGiven: true,
+    });
+    if (sent.ok) {
+      if (sent.value.rxUploadPath) await sendPrescription(sent.value.rxUploadPath);
+      setPlaced(sent.value);
+    } else {
+      setRefused(sent.message);
+      // A price or the stock may have changed. This reads them again and leaves the form as it is.
+      if (live && sent.message !== NO_CONNECTION) router.refresh();
+    }
+    busy.current = false;
+    setSending(false);
   };
 
   if (placed) {
     return (
       <section className="wrap max-w-2xl! pt-12 sm:pt-16">
         <h1 ref={placedHeading} tabIndex={-1} className="title outline-none">
-          Your request is with the pharmacist
+          {upload === 'none' || upload === 'done' ? 'Your request is with the pharmacist' : 'Your prescription still has to be sent'}
         </h1>
         <p className="mt-3 text-lg text-muted">
           {pharmacistProfile.fullName} checks it before anything is packed. We’ll call {placed.patientPhone} to confirm payment and delivery.
         </p>
+        {(upload === 'sending' || upload === 'failed') && (
+          <Note tone="bad" className="mt-6">
+            <p role="alert">We have your order, but the prescription didn’t arrive. The pharmacist can’t approve it without one.</p>
+            <button type="button" className="btn btn-primary mt-3" onClick={() => upload === 'failed' && void sendPrescription(placed.rxUploadPath!)}>
+              {upload === 'sending' ? 'Sending…' : 'Send the prescription again'}
+            </button>
+            <p className="mt-3">Keep this page open until it is sent. If it keeps failing, call {s.phone || s.grievanceOfficerPhone}.</p>
+          </Note>
+        )}
         <Facts
           className="mt-8 border-y border-line"
           items={[
@@ -308,7 +343,7 @@ export function OrderForm({ addId }: { addId: string | null }) {
                     className="sr-only"
                     aria-invalid={errors.file ? true : undefined}
                     aria-describedby="rx-file-error"
-                    onChange={upload}
+                    onChange={pick}
                   />
                   {file?.dataUrl.startsWith('data:image') ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -403,8 +438,13 @@ export function OrderForm({ addId }: { addId: string | null }) {
               </div>
             </dl>
             <button type="submit" className="btn btn-primary mt-5 w-full" disabled={!hydrated}>
-              Send to pharmacist
+              {sending ? 'Sending…' : 'Send to pharmacist'}
             </button>
+            {refused && (
+              <Note tone="bad" role="alert" className="mt-3">
+                {refused}
+              </Note>
+            )}
             {Object.keys(errors).length > 0 && (
               <p role="alert" className="mt-3 text-[0.9375rem] font-medium text-bad">
                 {countLabel(Object.keys(errors).length, 'thing needs', 'things need')} your attention.
@@ -444,7 +484,7 @@ function SummaryRow({ label, value, muted }: { label: string; value: string; mut
 }
 
 function MedicinePicker({ cart, onAdd, error }: { cart: { id: string }[]; onAdd: (id: string) => void; error?: string }) {
-  const { medicines } = useApp();
+  const { medicines, stock } = useApp();
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const q = query.trim().toLowerCase();
@@ -477,7 +517,11 @@ function MedicinePicker({ cart, onAdd, error }: { cart: { id: string }[]; onAdd:
         <div className="mt-2 rounded-panel bg-tint px-4 py-1">
           {matches.length === 0 ? (
             <p role="status" className="py-4 text-muted">
-              No match for “{query.trim()}”.
+              {stock === 'loading'
+                ? 'Loading the medicines…'
+                : stock === 'failed'
+                  ? 'We couldn’t load the medicines. Check your connection and reload the page.'
+                  : `No match for “${query.trim()}”.`}
             </p>
           ) : (
             <ul className="divide-y divide-line">

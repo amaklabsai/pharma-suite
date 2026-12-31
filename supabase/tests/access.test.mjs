@@ -26,9 +26,9 @@ const inquiry = (slug, over = {}) => {
 };
 const today = async (minus = 0) => (await db.system(`select (private.today() - $1::int)::text d`, [minus])).rows[0].d;
 const order = async (slug, items, total, over = {}) => {
-  const v = { district: 'Varanasi', type: 'acute', date: await today(1), doctor: 'Test Doctor', reg: 'REG-1', consent: true, nosub: true, ...over };
+  const v = { district: 'Varanasi', phone: '9999999999', type: 'acute', date: await today(1), doctor: 'Test Doctor', reg: 'REG-1', consent: true, nosub: true, ...over };
   return db.as(null, 'select public.submit_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) r',
-    [slug, JSON.stringify(items), total, 'self', 'Test Customer', '1 Test Road, Varanasi', '9999999999', 'c@example.com', v.district, v.type, v.date, v.doctor, v.reg, 'rx.jpg', v.nosub, 'en', v.consent])
+    [slug, JSON.stringify(items), total, 'self', 'Test Customer', '1 Test Road, Varanasi', v.phone, 'c@example.com', v.district, v.type, v.date, v.doctor, v.reg, 'rx.jpg', v.nosub, 'en', v.consent])
     .then((r) => r.rows[0].r);
 };
 const setPaid = (id, days, tier = 'pro') => db.system(`update public.plans set tier = $2, paid_until = private.today() + $3::int where pharmacy_id = $1`, [id, tier, days]);
@@ -213,6 +213,9 @@ test('questions: consent, validity, privacy and withdrawal', async () => {
   assert.equal(await withdraw('store-b', ref), false);
   assert.equal(await withdraw('store-a', ` ${ref.toLowerCase()} `), true);
   assert.equal((await db.as(U.staffA, `update public.inquiries set status = 'new'`)).affectedRows, 0, 'withdrawn is final');
+  const [gone] = (await db.system('select * from public.inquiries where reference_code = $1', [ref])).rows;
+  assert.ok(!/Test Customer|9999999999/.test(JSON.stringify(gone)) && gone.medicine_query === 'Removed', 'their details are removed');
+  assert.ok(gone.consent_timestamp, 'the record of consent stays');
   const log = JSON.stringify((await db.system('select * from public.activity_log')).rows);
   assert.ok(!log.includes('Test Customer') && !log.includes('9999999999'), 'no customer details in the activity log');
 });
@@ -236,10 +239,68 @@ test('orders: the database sets the price and refuses what the law does not allo
   const o = await order('store-a', [line(med.rx, 2), line(med.otc)], 250);
   assert.equal(Number(o.total_payable), 250);
   assert.match(o.rx_upload_path, new RegExp(`^${A}/`));
+  const saved = (await db.system('select items from public.rx_orders')).rows[0].items;
+  assert.ok(saved.every((i) => 'gst_rate' in i && 'hsn_code' in i), 'tax details stay with the order');
   assert.equal(await count(U.staffA, 'rx_orders'), 1);
   for (const who of [U.ownerB, U.admin, U.stranger]) assert.equal(await count(who, 'rx_orders'), 0);
   await refused(db.as(U.ownerA, `update public.rx_orders set verification_status = 'approved'`), DENIED);
   await refused(db.as(U.ownerA, 'delete from public.rx_orders'), DENIED);
+});
+
+test('customers can’t flood a pharmacy', async () => {
+  const E = (await rows(U.admin, `select public.admin_create_pharmacy('store-e', 'E', 'e@example.com', 'pro', private.today() + 30) id`))[0].id;
+  await db.system(`insert into public.members (pharmacy_id, user_id, role, display_name) values ($1, $2, 'owner', 'Eve')`, [E, U.ownerA]);
+  await complete(U.ownerA, E);
+  await db.as(U.ownerA, ADD, [E, 'E1', 'Balm', 'Menthol', 'OTC', 'OTC', 50, 50]);
+  await db.as(U.ownerA, 'select public.confirm_stock($1, $2)', [E, 'Eve']);
+  await db.as(U.ownerA, 'select public.publish_pharmacy($1)', [E]);
+  const from = (headers) => db.system(`select set_config('request.headers', $1, false)`, [JSON.stringify(headers)]);
+  let n = 0;
+  const ask = (over = {}) => inquiry('store-e', { phone: String(7000000000 + n++), ...over });
+
+  await from({});
+  for (let i = 0; i < 5; i++) await ask({ phone: '98888 88888' });
+  await refused(ask({ phone: '+91 9888888888' }), /several messages from this phone number/);
+  const balm = (await db.system('select id from public.medicines where pharmacy_id = $1', [E])).rows[0].id;
+  await refused(order('store-e', [{ medicine_id: balm, quantity: 1 }], 50, { phone: '9888888888' }), /several messages/);
+  await inquiry('store-a', { phone: '9888888888' });
+
+  await from({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1' });
+  for (let i = 0; i < 20; i++) await ask();
+  await refused(ask(), /from your connection/);
+  await from({ 'x-forwarded-for': '198.51.100.1', 'cf-connecting-ip': '203.0.113.7' });
+  await refused(ask(), /from your connection/);
+  await db.system(`update private.form_senders set sent_at = now() - interval '61 minutes'`);
+  await ask();
+  assert.equal((await db.system('select count(*)::int n from private.form_senders')).rows[0].n, 1, 'old addresses are gone');
+  await from({ 'x-forwarded-for': '2001:db8:1:2:aaaa::1' });
+  await ask();
+  assert.equal((await db.system(`select count(*)::int n from private.form_senders where address = '2001:db8:1:2::/64'`)).rows[0].n, 1);
+  for (const bad of ['', 'not an address']) {
+    await from({ 'x-forwarded-for': bad });
+    await ask();
+  }
+
+  await from({});
+  while ((await db.system('select count(*)::int n from public.inquiries where pharmacy_id = $1', [E])).rows[0].n < 60) await ask();
+  await refused(ask(), /too many messages right now/);
+  await inquiry('store-a', { phone: '9777777777' });
+  for (const who of [null, U.ownerA]) await refused(db.as(who, 'select * from private.form_senders'), DENIED);
+
+  // The nightly clean-up keeps the promise in the privacy notice.
+  await db.system(`update public.inquiries set created_at = now() - interval '1 year 1 hour' where pharmacy_id = $1 and phone like '70000000%'`, [E]);
+  await db.system(`update public.inquiries set created_at = now() - interval '364 days' where pharmacy_id = $1 and phone not like '70000000%'`, [E]);
+  await db.system('select private.delete_old_details()');
+  assert.equal((await db.system('select count(*)::int n from public.inquiries where pharmacy_id = $1', [E])).rows[0].n, 5, 'only those over a year old go');
+  for (const who of [null, U.ownerA, U.admin]) await refused(db.as(who, 'select private.delete_old_details()'), DENIED);
+
+  const open = async (slug) => (await rows(null, 'select public.open_forms($1) o', [slug]))[0].o;
+  assert.deepEqual(await open('STORE-E'), { questions: true, delivery: true });
+  await setPaid(E, -1);
+  assert.deepEqual(await open('store-e'), { questions: false, delivery: false }, 'an ended plan closes them while the page is up');
+  await setPaid(E, 30, 'growth');
+  assert.deepEqual(await open('store-e'), { questions: true, delivery: false });
+  assert.deepEqual(await open('nobody'), { questions: false, delivery: false });
 });
 
 test('approval needs the pharmacist, the prescription and every check', async () => {
@@ -346,9 +407,9 @@ test('nothing else is open: every table has row rules, and only the listed funct
   const open = (await db.system(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v', 'm') and not relrowsecurity`)).rows;
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
-  assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
+  assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
   assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
-    'my_pharmacies', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'sign_yearly_audit', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
+    'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'sign_yearly_audit', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
 });

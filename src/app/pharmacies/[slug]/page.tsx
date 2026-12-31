@@ -9,7 +9,7 @@ import { Facts, Note } from '@/components/ui';
 import { getPeople, getTakeDownReason } from '@/lib/access';
 import { TIER_LABELS, countLabel, formatDateIN } from '@/lib/compliance';
 import { missingDetails } from '@/lib/disclosures';
-import { getDetails, openPharmacy } from '@/lib/pharmacy';
+import { getDetails, getWaiting, openPharmacy } from '@/lib/pharmacy';
 
 export const metadata: Metadata = { title: 'Your pharmacy' };
 
@@ -19,9 +19,10 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
   if (!membership) return <NoAccess email={user.email} />;
 
   const { pharmacy: p, role } = membership;
-  const [{ people, invitations }, details, takenDown] = await Promise.all([
+  const [{ people, invitations }, details, waiting, takenDown] = await Promise.all([
     getPeople(p.id),
     getDetails(p.id),
+    getWaiting(p.id, p.tier),
     p.status === 'suspended' ? getTakeDownReason(p.id) : null,
   ]);
   const gaps = missingDetails(details.store, details.pharmacist, details.medicineCount);
@@ -47,7 +48,7 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
           {p.status === 'live' && ' The public page stays up for 30 days after that date.'}
         </Note>
       )}
-      <SetupList slug={p.slug} tier={p.tier} details={details} gaps={gaps} />
+      <SetupList slug={p.slug} tier={p.tier} details={details} gaps={gaps} waiting={waiting} />
       {role === 'owner' && p.status === 'draft' && gaps.length === 0 && !p.lapsed && <PublishButton pharmacyId={p.id} live={false} />}
       {role === 'owner' && p.status === 'live' && <PublishButton pharmacyId={p.id} live />}
 

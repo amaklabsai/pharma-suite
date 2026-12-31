@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/components/AppProvider';
 import { Empty, Segmented, Status, useToast } from '@/components/ui';
 import { formatDateTimeIST } from '@/lib/compliance';
 import { INQUIRY_LABEL, telHref } from '@/lib/labels';
 import type { InquiryRecord } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
 import { SectionTitle } from '@/components/SectionTitle';
+import type { QuestionStore } from './record-stores';
 
 type Filter = 'open' | 'resolved' | 'withdrawn';
 
@@ -17,16 +17,21 @@ const FILTERS: { value: Filter; label: string; match: (i: InquiryRecord) => bool
   { value: 'withdrawn', label: 'Withdrawn', match: (i) => i.status === 'withdrawn' },
 ];
 
-export function Inquiries() {
-  const { inquiries, updateInquiryStatus } = useApp();
+export function Inquiries({ store }: { store: QuestionStore }) {
+  const { inquiries, notice } = store;
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>('open');
   const rows = inquiries.filter(FILTERS.find((f) => f.value === filter)!.match);
   const { visible, remaining, showMore } = usePaged(rows, filter);
 
-  const move = (i: InquiryRecord, status: InquiryRecord['status']) => {
-    updateInquiryStatus(i.id, status);
-    toast(`Marked as ${INQUIRY_LABEL[status].text.toLowerCase()}`, () => updateInquiryStatus(i.id, i.status));
+  const [moving, setMoving] = useState<string | null>(null);
+  const move = async (i: InquiryRecord, status: InquiryRecord['status'], undo = false) => {
+    if (moving) return;
+    setMoving(i.id);
+    const problem = await store.setStatus(i, status);
+    setMoving(null);
+    if (problem) toast(problem, undefined, true);
+    else toast(`Marked as ${INQUIRY_LABEL[status].text.toLowerCase()}`, undo ? undefined : () => void move(i, i.status, true));
   };
 
   return (
@@ -54,7 +59,7 @@ export function Inquiries() {
                     <Status tone={i.topic === 'complaint' && i.status === 'new' ? 'bad' : INQUIRY_LABEL[i.status].tone} className="text-[0.9375rem]">
                       {i.topic === 'complaint' ? `Complaint, ${INQUIRY_LABEL[i.status].text.toLowerCase()}` : INQUIRY_LABEL[i.status].text}
                     </Status>
-                    <h2 className="heading mt-1">{withdrawn ? 'Details hidden' : i.medicineQuery}</h2>
+                    <h2 className="heading mt-1">{withdrawn ? 'Details removed' : i.medicineQuery}</h2>
                     {!withdrawn && i.notes && <p className="mt-1">{i.notes}</p>}
                     <p className="mt-2 text-[0.9375rem] text-muted">
                       {i.referenceCode}, {formatDateTimeIST(i.createdAt)}
@@ -84,16 +89,16 @@ export function Inquiries() {
                       )}
                       <div className="mt-3 flex flex-wrap gap-2">
                         {i.status === 'new' && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => move(i, 'contacted')}>
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => void move(i, 'contacted')}>
                             Mark contacted
                           </button>
                         )}
                         {i.status !== 'resolved' ? (
-                          <button type="button" className="btn btn-soft btn-sm" onClick={() => move(i, 'resolved')}>
+                          <button type="button" className="btn btn-soft btn-sm" onClick={() => void move(i, 'resolved')}>
                             Mark resolved
                           </button>
                         ) : (
-                          <button type="button" className="btn btn-soft btn-sm" onClick={() => move(i, 'contacted')}>
+                          <button type="button" className="btn btn-soft btn-sm" onClick={() => void move(i, 'contacted')}>
                             Reopen
                           </button>
                         )}
@@ -110,6 +115,7 @@ export function Inquiries() {
             Show more ({remaining} left)
           </button>
         )}
+        {notice && <p className="mt-6 text-muted">{notice}</p>}
       </div>
     </>
   );

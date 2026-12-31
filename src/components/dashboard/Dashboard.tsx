@@ -31,6 +31,7 @@ import { SignIn } from './SignIn';
 import { Stock } from './Stock';
 import { StoreForm } from './StoreForm';
 import { Today } from './Today';
+import { useBrowserOrders, useBrowserQuestions } from './use-browser-records';
 import { useBrowserStock } from './use-browser-stock';
 
 export type SectionKey = 'today' | 'stock' | 'prescriptions' | 'inquiries' | 'store' | 'pharmacist' | 'qr' | 'audit' | 'activity';
@@ -86,6 +87,8 @@ export function Dashboard() {
     resetDemoData,
   } = useApp();
   const stock = useBrowserStock();
+  const questions = useBrowserQuestions();
+  const orders = useBrowserOrders();
   const toast = useToast();
   const [section, setSection] = useState<SectionKey>('today');
 
@@ -200,8 +203,8 @@ export function Dashboard() {
             <>
               {section === 'today' && <Today />}
               {section === 'stock' && <Stock store={stock} />}
-              {section === 'prescriptions' && <Prescriptions />}
-              {section === 'inquiries' && <Inquiries />}
+              {section === 'prescriptions' && <Prescriptions store={orders} />}
+              {section === 'inquiries' && <Inquiries store={questions} />}
               {section === 'store' && (
                 <StoreForm
                   askWebsite

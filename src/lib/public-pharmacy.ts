@@ -1,28 +1,20 @@
 import 'server-only';
 import { cache } from 'react';
-import { createClient } from '@supabase/supabase-js';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow, type PharmacistDetails, type Row, type StoreDetails } from './details';
 import { PUBLIC_MEDICINE_COLUMNS, packStock, type PackedStock } from './medicines';
 import { readMedicines } from './read-medicines';
 import { RESERVED_SLUGS } from './slug';
-import { requireConfig, supabaseConfig } from './supabase/config';
+import { supabaseConfig } from './supabase/config';
+import { visitorClient } from './supabase/visitor';
 import type { PackageTier, PharmacistProfile, StoreProfile } from './types';
-
-/** Always a visitor, even when the reader is signed in: a signed-in person can't read other pharmacies. */
-function visitorClient() {
-  const { url, key } = requireConfig();
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    // A page taken down must disappear at once, so nothing is kept from one visit to the next.
-    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
-  });
-}
 
 export interface PublicPharmacy {
   slug: string;
   tier: PackageTier;
   store: StoreProfile;
   pharmacist: PharmacistProfile;
+  /** Which forms the database accepts now. They close when a plan ends, though the page stays up for a while. */
+  open: { questions: boolean; delivery: boolean };
 }
 
 interface Found {
@@ -41,13 +33,13 @@ const PAGE_SELECT: string = `id, plans!inner(tier), store_profiles!inner(${STORE
 export const getPublicPharmacy = cache(async (slug: string): Promise<PublicPharmacy | null> => {
   if (!supabaseConfig || RESERVED_SLUGS.has(slug) || !/^[a-z0-9-]{1,50}$/.test(slug)) return null;
   const db = visitorClient();
-  const { data, error } = await db
-    .from('pharmacies')
-    .select(PAGE_SELECT)
-    .eq('slug', slug)
-    .maybeSingle()
-    .overrideTypes<Found, { merge: false }>();
+  const [{ data, error }, forms] = await Promise.all([
+    db.from('pharmacies').select(PAGE_SELECT).eq('slug', slug).maybeSingle().overrideTypes<Found, { merge: false }>(),
+    db.rpc('open_forms', { p_slug: slug }),
+  ]);
   if (error) throw new Error(`Could not read the public page: ${error.message}`);
+  // The page is still useful with its forms closed.
+  if (forms.error) console.error(`Could not read which forms are open: ${forms.error.message}`);
   if (!data) return null;
 
   const { store_profiles: s, pharmacists: p } = data;
@@ -55,6 +47,7 @@ export const getPublicPharmacy = cache(async (slug: string): Promise<PublicPharm
   return {
     slug,
     tier: data.plans.tier,
+    open: (forms.data as PublicPharmacy['open'] | null) ?? { questions: false, delivery: false },
     store: {
       ...(fromRow(s, STORE_COLUMNS) as unknown as StoreDetails),
       id: data.id,
