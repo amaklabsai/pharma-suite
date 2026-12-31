@@ -25,6 +25,7 @@ const owner = (r: AdminRow) =>
   r.owners.length > 0 ? r.owners.join(', ') : r.invited.length > 0 ? `${r.invited.join(', ')}, not joined yet` : 'No owner';
 
 function planText({ daysLeft, paidUntil }: AdminRow) {
+  if (!paidUntil) return 'Free';
   if (daysLeft === null) return `Ended ${formatDateIN(paidUntil)}`;
   if (daysLeft === 0) return 'Ends today';
   return daysLeft <= RENEW_WITHIN_DAYS ? `${countLabel(daysLeft, 'day')} left` : `Until ${formatDateIN(paidUntil)}`;

@@ -1,4 +1,12 @@
+import type { ColumnMatch } from '@/lib/stock-file';
 import type { MedicineItem } from '@/lib/types';
+
+/** What the history keeps about a file. */
+export interface StockFile {
+  name: string;
+  columns: ColumnMatch;
+  leftOut: number;
+}
 
 /** Wherever a stock list is kept. Each change resolves to a message when it could not be saved, or null when it was. */
 export interface StockStore {
@@ -9,10 +17,14 @@ export interface StockStore {
   checker: string;
   /** Why nothing can be changed. The list still shows. */
   locked?: string;
+  /** How earlier files were read, newest first, so the next one like it needs no matching. */
+  earlier?: ColumnMatch[];
+  /** Where past files and checks are listed, if they are kept. */
+  historyHref?: string;
   /** Adds the medicine when it is not on the list. */
   save: (item: MedicineItem) => Promise<string | null>;
   remove: (item: MedicineItem) => Promise<string | null>;
   /** All of it is saved, or none. Only the medicines in "removed" are taken off the list. */
-  importList: (items: MedicineItem[], removed: MedicineItem[]) => Promise<string | null>;
+  importList: (items: MedicineItem[], removed: MedicineItem[], file: StockFile) => Promise<string | null>;
   confirm: (checkedBy: string) => Promise<string | null>;
 }

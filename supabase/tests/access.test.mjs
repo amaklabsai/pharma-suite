@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow } from '../../src/lib/details.ts';
-import { parseMedicineCsv } from '../../src/lib/csv.ts';
+import { leftOutCsv, readStock, stockCsv } from '../../src/lib/csv.ts';
+import { decodeFile, guessColumns, isOurs, matchedBefore, readTable } from '../../src/lib/stock-file.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
 import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
@@ -30,6 +31,11 @@ const order = async (slug, items, total, over = {}) => {
   return db.as(null, 'select public.submit_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) r',
     [slug, JSON.stringify(items), total, 'self', 'Test Customer', '1 Test Road, Varanasi', v.phone, 'c@example.com', v.district, v.type, v.date, v.doctor, v.reg, 'rx.jpg', v.nosub, 'en', v.consent])
     .then((r) => r.rows[0].r);
+};
+/** Reads a file as the upload screen does when nobody changes the matching. */
+const readCsv = (text, saved = []) => {
+  const table = readTable(text);
+  return 'error' in table ? { ...table, items: [], leftOut: [] } : readStock(table, guessColumns(table), saved);
 };
 const setPaid = (id, days, tier = 'pro') => db.system(`update public.plans set tier = $2, paid_until = private.today() + $3::int where pharmacy_id = $1`, [id, tier, days]);
 const complete = async (owner, id) => {
@@ -378,6 +384,26 @@ test('a lapsed plan stops editing, keeps the page 30 days, and still lets staff 
   await setPaid(B, 30);
 });
 
+test('starter is free and never runs out', async () => {
+  const live = async () => (await rows(null, `select 1 from public.pharmacies where slug = 'store-b'`)).length;
+  const edit = async () => (await db.as(U.ownerB, `update public.medicines set description = 'y' where id = $1`, [med.b])).affectedRows;
+  await setPaid(B, -400);
+  assert.deepEqual([await live(), await edit()], [0, 0]);
+  // An admin moves a pharmacy that stopped paying to Starter, with or without its old date.
+  for (const paid of [await today(400), null]) {
+    await db.as(U.admin, `update public.plans set tier = 'starter', paid_until = $2 where pharmacy_id = $1`, [B, paid]);
+    assert.deepEqual([await live(), await edit()], [1, 1]);
+    await db.as(U.ownerB, `select public.confirm_stock($1, 'Mina')`, [B]);
+    await refused(inquiry('store-b'), /doesn’t take questions/);
+  }
+  for (const tier of ['growth', 'pro']) await refused(db.as(U.admin, 'update public.plans set tier = $2 where pharmacy_id = $1', [B, tier]), /paid_plans_have_an_end/);
+  await refused(rows(U.admin, `select public.admin_create_pharmacy('no-date', 'N', 'n@example.com', 'pro', null)`), /paid_plans_have_an_end/);
+  await setPaid(B, 30);
+  const said = (await db.system(`select summary from public.activity_log where pharmacy_id = $1 and action = 'PLAN_CHANGED' order by id desc limit 2`, [B])).rows.map((r) => r.summary);
+  assert.match(said[0], /^Plan set to pro, paid until \d\d \w{3} \d{4}\.$/);
+  assert.equal(said[1], 'Plan set to starter, which is free.');
+});
+
 test('an admin can take a page down, and the owner cannot undo it', async () => {
   const live = async () => (await rows(null, `select 1 from public.pharmacies where slug = 'store-b'`)).length;
   const suspend = (who, on, why = 'Licence not found') => db.as(who, 'select public.admin_set_suspended($1, $2, $3)', [B, on, why]);
@@ -466,8 +492,8 @@ test('a stock file is saved whole or not at all, by the pharmacy’s own people 
   const send = (who, lines, remove = [], pharmacy = D) => db.as(who, 'select public.import_stock($1, $2, $3)', [pharmacy, JSON.stringify(lines), remove]);
   // The same steps as the import screen.
   const lines = (saved, csv) => {
-    const { items, skipped } = parseMedicineCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,selling_price,prior_price_30d\n${csv}`, saved);
-    assert.deepEqual(skipped, []);
+    const { items, leftOut } = readCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,selling_price,prior_price_30d\n${csv}`, saved);
+    assert.deepEqual(leftOut, []);
     return items.map((i) => {
       const before = saved.find((m) => m.id === i.id);
       return { ...changedColumns(i, before), ...(before && { id: before.id }) };
@@ -506,8 +532,46 @@ test('a stock file is saved whole or not at all, by the pharmacy’s own people 
   assert.deepEqual((await db.system('select id, brand_name from public.medicines where id = $1', [theirs.id])).rows, [theirs]);
   assert.deepEqual((await list()).map((m) => [m.skuCode, m.quantityAvailable]), [['A1', 1], ['C1', 9], ['D1', 3]]);
 
-  await db.system('update public.plans set paid_until = private.today() - 1 where pharmacy_id = $1', [D]);
+  await setPaid(D, -1, 'growth');
   await refused(send(U.ownerA, [], [after[0].id]), /plan has ended/);
+});
+
+test('every stock file and shelf check is kept, and nobody can change the record', async () => {
+  const E = (await rows(U.admin, `select public.admin_create_pharmacy('store-history', 'H', 'h@example.com', 'starter', null) id`))[0].id;
+  await db.system(`insert into public.members (pharmacy_id, user_id, role, display_name) values ($1, $2, 'staff', 'Dee')`, [E, U.staffA]);
+  const history = (who = U.staffA) => rows(who, 'select * from public.stock_updates where pharmacy_id = $1 order by id', [E]);
+  const medicine = (code) => changedColumns(readCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp\n${code},Med ${code},x,OTC,OTC,5,10`).items[0]);
+  const send = (lines, remove = [], file = {}) => db.as(U.staffA, 'select public.import_stock($1, $2, $3, $4)', [E, JSON.stringify(lines), remove, JSON.stringify(file)]);
+  const columns = { sku_code: 'Item Code', mrp: 'M.R.P.' };
+
+  await send([medicine('A'), medicine('B'), medicine('C')], [], { name: 'closing.csv', columns, left_out: 2 });
+  const ids = Object.fromEntries((await db.system('select id, sku_code from public.medicines where pharmacy_id = $1', [E])).rows.map((r) => [r.sku_code, r.id]));
+  await send([{ id: ids.A, stock_status: 'out_of_stock', quantity_available: 0 }, { id: ids.B, mrp: 12 }, medicine('D')], [ids.C], { name: 'x'.repeat(300), columns: 'nonsense', left_out: 'many' });
+  await send([], [], { name: 'nothing.csv' });
+  const files = await history();
+  assert.deepEqual(files.map((f) => [f.kind, f.actor_name, f.file_name.length, f.medicine_count, f.added, f.updated, f.sold_out, f.removed, f.left_out, f.has_list]),
+    [['file', 'Dee', 11, 3, 3, 0, 0, 0, 2, false], ['file', 'Dee', 200, 3, 1, 2, 1, 1, 0, false]], 'a file that changes nothing is not listed');
+  assert.deepEqual(files.map((f) => f.matching), [columns, null]);
+
+  // Two checks on one day keep one copy. The day before keeps its own, and a copy older than a year goes.
+  const check = (name) => db.as(U.staffA, 'select public.confirm_stock($1, $2)', [E, name]);
+  const backdate = (name, days) => db.system(`update public.stock_updates set created_at = now() - make_interval(days => $2), list = '[]' where pharmacy_id = $1 and checked_by = $3`, [E, days, name]);
+  for (const name of ['Long ago', 'Yesterday', 'Morning']) await check(name);
+  await backdate('Long ago', 400);
+  await backdate('Yesterday', 1);
+  await check('Evening');
+  const checks = (await history()).filter((u) => u.kind === 'check');
+  assert.deepEqual(checks.map((c) => [c.checked_by, c.has_list]), [['Long ago', false], ['Yesterday', true], ['Morning', false], ['Evening', true]]);
+  assert.deepEqual(checks.at(-1).list, [['A', 'Med A', 'out_of_stock', 0, 10, null], ['B', 'Med B', 'in_stock', 5, 12, null], ['D', 'Med D', 'in_stock', 5, 10, null]]);
+
+  for (const who of [U.ownerB, U.stranger]) assert.equal((await history(who)).length, 0);
+  await refused(history(null), DENIED);
+  for (const who of [U.staffA, U.admin, null]) {
+    await refused(db.as(who, `update public.stock_updates set checked_by = 'Someone'`), DENIED);
+    await refused(db.as(who, 'delete from public.stock_updates'), DENIED);
+    await refused(db.as(who, `insert into public.stock_updates (pharmacy_id, kind, actor_name, medicine_count) values ($1, 'check', 'x', 1)`, [E]), DENIED);
+    await refused(db.as(who, 'select private.my_name($1)', [E]), /permission denied/);
+  }
 });
 
 test('the app knows every medicine column and every stock rule', async () => {
@@ -519,8 +583,8 @@ test('the app knows every medicine column and every stock rule', async () => {
 });
 
 test('a stock file is read exactly, and says what it could not read', () => {
-  const read = (body) => parseMedicineCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,best_before_date,description\n${body}`, []);
-  const why = (body) => read(body).skipped.join();
+  const read = (body) => readCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,best_before_date,description\n${body}`);
+  const why = (body) => [read(body).error, ...read(body).leftOut.map((l) => l.text)].join();
   const rest = 'x,OTC,OTC,1,10';
   assert.deepEqual(
     read(`A,"Balm, ""Big""",${rest},31/03/2028,"two\nlines"\nB,4" bandage,${rest},,`).items.map((m) => [m.brandName, m.bestBeforeDate, m.description]),
@@ -531,4 +595,67 @@ test('a stock file is read exactly, and says what it could not read', () => {
   assert.match(why(`\nA,Balm,x,OTC,OTC,1.5,10`), /Row 3, Balm: quantity “1.5” is not a whole number/);
   assert.match(why(`A,Balm,x,OTC,OTC,1,999999999`), /too large/);
   assert.match(why(`A,${'b'.repeat(201)},${rest}`), /longer than 200/);
+});
+
+test('files from billing programs are read with their own headings', () => {
+  const table = readTable([
+    'KASHI MEDICOS,,,,,,',
+    'Closing stock as on 01/01/2027,,,,,,',
+    'Item Code,Item Name,Salt,Category,Expiry,M.R.P.,Closing Stock,Rate',
+    '101,Dolo 650,Paracetamol,TABLETS,03/28,30.50,20,21',
+    '101,Dolo 650,Paracetamol,TABLETS,Dec-27,31,0,21',
+    '101,Dolo 650,Paracetamol,TABLETS,06/2028,31,15,22',
+    '102,Balm,Menthol,GEL,31/12/2027,"1,050",4,9',
+    '103,Other,Salt,TABLETS,,10,2,9',
+    '103,Not the same,Salt,TABLETS,,10,2,9',
+    ',No code,Salt,TABLETS,,10,2,9',
+  ].join('\r\n'));
+  const match = guessColumns(table);
+  assert.deepEqual(match, { sku_code: 'Item Code', brand_name: 'Item Name', generic_name: 'Salt', quantity_available: 'Closing Stock', mrp: 'M.R.P.', best_before_date: 'Expiry' },
+    'their category means something else, and a rate may be the cost');
+  assert.equal(isOurs(table), false);
+
+  // A file without a type and schedule can only update medicines that are already listed.
+  assert.ok(readStock(table, match, []).leftOut.some((l) => /schedule is missing; category is missing/.test(l.text)));
+  const saved = readCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp
+101,Dolo 650,Paracetamol,OTC,OTC,1,30
+102,Balm,Menthol,OTC,OTC,1,1000
+103,Other,Salt,OTC,OTC,1,10
+104,Gone,Salt,OTC,OTC,1,10
+105,No code,Salt,OTC,OTC,1,10`).items;
+  const { items, leftOut, combined, absent } = readStock(table, match, saved);
+  assert.deepEqual(items.map((m) => [m.skuCode, m.quantityAvailable, m.mrp, m.bestBeforeDate]),
+    [['101', 35, 30.5, '2028-03-31'], ['102', 4, 1050, '2027-12-31'], ['103', 2, 10, '']], 'batches are added up');
+  assert.deepEqual(combined, ['Dolo 650']);
+  assert.deepEqual(leftOut.map((l) => l.text.slice(0, 21)), ['Row 10: Add a code. W', 'Row 9, Not the same: '], 'rows count from the top of the sheet');
+  assert.deepEqual(absent.map((m) => m.brandName), ['Gone'], 'a row that was left out is still in the file');
+
+  // Next week the same headings are recognised, in any order. A file without one of them is matched by hand.
+  assert.equal(matchedBefore(readTable('Expiry,Item Name,Closing Stock,M.R.P.,Item Code,Salt\n,a,1,1,1,s'), [{ sku_code: 'X' }, match]), match);
+  assert.equal(matchedBefore(readTable('Item Name,Item Code\na,1'), [match]), undefined);
+});
+
+test('a stock list goes out and comes back unchanged', () => {
+  const list = readCsv(`sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,selling_price,prior_price_30d,gst_rate,best_before_date
+A,"Balm, ""Big""",मेन्थॉल,OTC,OTC,3,50,45,48,5,31/03/2028
+B,Telma,Telmisartan,Prescription,H,0,100,,,,`).items;
+  assert.equal(list.length, 2);
+  const back = readTable(`\uFEFF${stockCsv(list)}`);
+  assert.ok(isOurs(back));
+  const again = readStock(back, guessColumns(back), list);
+  assert.deepEqual(again.items.map((m) => changedColumns(m, list.find((l) => l.id === m.id))), [{}, {}]);
+  // Rows that were left out come back with a note in front, which is ignored.
+  const fix = leftOutCsv(readCsv('sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp\nZ,Zed,Salt,OTC,OTC,2,').leftOut);
+  assert.match(fix, /^what_to_fix,sku_code.*\n"?Row 2, Zed: MRP is missing/);
+  assert.equal(readCsv(fix.replace(',2,,', ',2,15,')).items[0].mrp, 15);
+});
+
+test('files in other encodings and shapes', () => {
+  const utf16 = new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Code\tName\tQty\tMRP\n1\tदवा\t2\t10', 'utf16le')]));
+  assert.deepEqual(readTable(decodeFile(utf16)), { headings: ['Code', 'Name', 'Qty', 'MRP'], rows: [{ number: 2, cells: ['1', 'दवा', '2', '10'] }] });
+  assert.equal(decodeFile(new Uint8Array([0x63, 0x61, 0x66, 0xe9])), 'café');
+  assert.deepEqual(readTable('Code;Code;;Name\n1;2;3;4').headings, ['Code', 'Code (2)', 'Column 3', 'Name']);
+  assert.match(readTable('PK\u0003\u0004xl').error, /Save As/);
+  assert.match(readTable('<html><table>').error, /Save As/);
+  assert.match(readTable('Code,Name').error, /heading row and at least one/);
 });

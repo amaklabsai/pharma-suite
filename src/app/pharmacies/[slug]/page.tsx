@@ -44,7 +44,7 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
       )}
       {p.lapsed && (
         <Note tone="bad" className="mt-6">
-          The plan ended on {formatDateIN(p.paidUntil)}. Stock and details can’t be edited until it is renewed.
+          The plan ended on {formatDateIN(p.paidUntil)}. Stock and details can’t be edited until it is renewed or moved to Starter, which is free.
           {p.status === 'live' && ' The public page stays up for 30 days after that date.'}
         </Note>
       )}
@@ -56,7 +56,7 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
         className="mt-10 border-y border-line"
         items={[
           ['Package', TIER_LABELS[p.tier].name],
-          ['Paid until', formatDateIN(p.paidUntil)],
+          p.paidUntil ? ['Paid until', formatDateIN(p.paidUntil)] : ['Price', 'Free'],
           [
             'Web address',
             p.status === 'live' ? (

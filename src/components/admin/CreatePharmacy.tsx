@@ -7,7 +7,7 @@ import { Field, Note, focusFirstError, useToast } from '@/components/ui';
 import { databaseMessage } from '@/lib/sign-in';
 import { RESERVED_SLUGS, toSlug } from '@/lib/slug';
 import { browserClient } from '@/lib/supabase/browser';
-import { PlanFields, type Plan } from './PlanFields';
+import { PlanFields, toPlanRow, type Plan } from './PlanFields';
 
 interface Errors {
   name?: string;
@@ -42,8 +42,8 @@ export function CreatePharmacy({ today }: { today: string }) {
     if (slug.length < 3) next.address = 'Enter at least 3 English letters or numbers.';
     else if (RESERVED_SLUGS.has(slug)) next.address = 'Choose another address. This one is reserved.';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner)) next.email = 'Enter the owner’s email, like name@example.com.';
-    if (!plan.paidUntil) next.paidUntil = 'Choose the last paid day.';
-    else if (plan.paidUntil < today) next.paidUntil = 'This day has passed.';
+    if (plan.tier !== 'starter' && !plan.paidUntil) next.paidUntil = 'Choose the last paid day.';
+    else if (plan.tier !== 'starter' && plan.paidUntil < today) next.paidUntil = 'This day has passed.';
     if (Object.keys(next).length > 0) return refuse(next);
 
     setBusy(true);
@@ -53,7 +53,7 @@ export function CreatePharmacy({ today }: { today: string }) {
       p_store_name: name.trim(),
       p_owner_email: owner,
       p_tier: plan.tier,
-      p_paid_until: plan.paidUntil,
+      p_paid_until: toPlanRow(plan).paid_until,
     });
     if (!error) {
       toast(`${name.trim()} created`);

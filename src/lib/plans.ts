@@ -2,7 +2,7 @@ import type { PackageTier } from './types';
 
 export interface Plan {
   tier: PackageTier;
-  /** Rupees for one licensed premises. */
+  /** Rupees for one licensed premises. Zero is free. */
   month: number;
   year: number;
   who: string;
@@ -13,13 +13,14 @@ export interface Plan {
 export const PLANS: Plan[] = [
   {
     tier: 'starter',
-    month: 399,
-    year: 3999,
+    month: 0,
+    year: 0,
     who: 'For a store that needs its licence, pharmacist and stock online.',
     adds: [
       'Drug licence, licence holder, address and registered pharmacist',
       'A medicine list customers can search, with prices and the date you last checked it',
-      'Stock from a CSV file, checked for mistakes before it is saved',
+      'Stock from your billing software’s CSV file, checked for mistakes before it is saved',
+      'A record of every stock update and who checked it',
       'A separate sign-in for each person on your staff',
     ],
   },
@@ -48,5 +49,6 @@ export const PLANS: Plan[] = [
   },
 ];
 
+/** Percent off a paid plan for each store after the first. */
 export const EXTRA_PREMISES_DISCOUNT = 30;
 export const SETUP_FEE = 1499;

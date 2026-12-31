@@ -14,7 +14,7 @@ export function useBrowserStock(): StockStore {
     checker: adminActor,
     save: (item) => done(() => upsertMedicine(item)),
     remove: (item) => done(() => deleteMedicine(item.id)),
-    importList: (items, removed) => done(() => bulkImportMedicines(items, removed.length > 0)),
+    importList: (items, removed) => done(() => bulkImportMedicines(items, removed)),
     confirm: (checkedBy) => done(() => confirmStock(checkedBy)),
   };
 }

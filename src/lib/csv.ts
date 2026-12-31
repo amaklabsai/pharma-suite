@@ -1,29 +1,5 @@
+import { CATEGORIES, COLUMN_LABEL, CSV_HEADERS, SCHEDULES, STATUSES, oneOf, type ColumnMatch, type CsvColumn, type StockTable } from './stock-file.ts';
 import type { MedicineCategory, MedicineItem, ScheduleClass, StockStatus } from './types';
-
-export const CSV_HEADERS = [
-  'sku_code',
-  'brand_name',
-  'generic_name',
-  'manufacturer',
-  'dosage_form',
-  'strength',
-  'pack_size',
-  'category',
-  'schedule_class',
-  'stock_status',
-  'quantity_available',
-  'mrp',
-  'prior_price_30d',
-  'selling_price',
-  'ptr',
-  'ptc',
-  'dpco_ceiling_price',
-  'gst_rate',
-  'net_quantity_lmpc',
-  'country_of_origin',
-  'best_before_date',
-  'description',
-] as const;
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   const str = value === null || value === undefined ? '' : String(value);
@@ -33,92 +9,43 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return str;
 }
 
-export function generateCsvTemplate(sampleRows: MedicineItem[]): string {
-  const header = CSV_HEADERS.join(',');
-  const rows = sampleRows.slice(0, 4).map((m) =>
-    [
-      m.skuCode,
-      m.brandName,
-      m.genericName,
-      m.manufacturer,
-      m.dosageForm,
-      m.strength,
-      m.packSize,
-      m.category,
-      m.scheduleClass,
-      m.stockStatus,
-      m.quantityAvailable,
-      m.mrp,
-      m.priorPrice30d,
-      m.sellingPrice,
-      m.ptr,
-      m.ptc,
-      m.dpcoCeilingPrice ?? '',
-      m.gstRate ?? '',
-      m.netQuantityLmpc,
-      m.countryOfOrigin,
-      m.bestBeforeDate,
-      m.description,
-    ]
-      .map(escapeCsvCell)
-      .join(',')
+type Cells = Partial<Record<CsvColumn, string>>;
+
+export const toCells = (m: MedicineItem): Cells =>
+  Object.fromEntries(
+    Object.entries({
+      sku_code: m.skuCode,
+      brand_name: m.brandName,
+      generic_name: m.genericName,
+      manufacturer: m.manufacturer,
+      dosage_form: m.dosageForm,
+      strength: m.strength,
+      pack_size: m.packSize,
+      category: m.category,
+      schedule_class: m.scheduleClass,
+      stock_status: m.stockStatus,
+      quantity_available: m.quantityAvailable,
+      mrp: m.mrp,
+      prior_price_30d: m.priorPrice30d || '',
+      selling_price: m.sellingPrice || '',
+      ptr: m.ptr || '',
+      ptc: m.ptc || '',
+      dpco_ceiling_price: m.dpcoCeilingPrice ?? '',
+      gst_rate: m.gstRate ?? '',
+      net_quantity_lmpc: m.netQuantityLmpc,
+      country_of_origin: m.countryOfOrigin,
+      best_before_date: m.bestBeforeDate,
+      description: m.description,
+    } satisfies Record<CsvColumn, string | number>).map(([column, value]) => [column, String(value)])
   );
-  return [header, ...rows].join('\n');
-}
 
-interface CsvRow {
-  /** Its row number in a spreadsheet. */
-  number: number;
-  cells: string[];
-}
+export const toCsv = (rows: (string | number | null)[][]) => rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n');
 
-/**
- * Reads the whole file at once, because a quoted cell may hold line breaks. Empty rows are dropped.
- * A quote mark inside a cell, as in 4" bandage, is only text. Null when a quoted cell never ends, since
- * everything after it would be swallowed.
- */
-function parseCsv(text: string): CsvRow[] | null {
-  const rows: CsvRow[] = [];
-  let cells: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  let number = 0;
-  const endCell = () => {
-    cells.push(current.trim());
-    current = '';
-  };
-  const endRow = () => {
-    endCell();
-    number++;
-    if (cells.some(Boolean)) rows.push({ number, cells });
-    cells = [];
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    const next = text[i + 1];
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        current += '"';
-        i++;
-      } else if (ch === '"' && (next === undefined || next === ',' || next === '\n')) inQuotes = false;
-      else current += ch;
-    } else if (ch === '"' && !current.trim()) {
-      current = '';
-      inQuotes = true;
-    } else if (ch === ',') endCell();
-    else if (ch === '\n') endRow();
-    else current += ch;
-  }
-  if (inQuotes) return null;
-  endRow();
-  return rows;
-}
+/** A file with our own headings, to fill in or change and bring back. */
+export const stockCsv = (medicines: MedicineItem[]) => toCsv([[...CSV_HEADERS], ...medicines.map((m) => CSV_HEADERS.map((c) => toCells(m)[c] ?? ''))]);
 
-const SCHEDULES: ScheduleClass[] = ['OTC', 'H', 'H1', 'X', 'NDPS', 'E1'];
-const CATEGORIES: MedicineCategory[] = ['Prescription', 'OTC', 'Medical Device', 'Supplement', 'Ayush'];
-const STATUSES: StockStatus[] = ['in_stock', 'low_stock', 'out_of_stock'];
-
-const oneOf = <T extends string>(allowed: T[], cell: string) => allowed.find((a) => a.toLowerCase() === cell.toLowerCase());
+/** The rows that were left out, with what to fix. The first column is ignored when the file comes back. */
+export const leftOutCsv = (left: LeftOut[]) => toCsv([['what_to_fix', ...CSV_HEADERS], ...left.map((l) => [l.text, ...CSV_HEADERS.map((c) => l.cells[c] ?? '')])]);
 
 /** Reads "1,250.50" or "₹45". Undefined when blank, NaN when it is not a number. */
 function readNumber(cell: string): number | undefined {
@@ -128,7 +55,7 @@ function readNumber(cell: string): number | undefined {
 }
 
 /** The longest text the database keeps for each column. */
-const MAX_LENGTH: Partial<Record<(typeof CSV_HEADERS)[number], number>> = {
+const MAX_LENGTH: Partial<Record<CsvColumn, number>> = {
   sku_code: 100,
   brand_name: 200,
   generic_name: 300,
@@ -185,51 +112,81 @@ const emptyMedicine = (id: string, skuCode: string): MedicineItem => ({
   updatedAt: '',
 });
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** Excel rewrites dates as DD/MM/YYYY on Indian computers. A pack marked 03/28 may be used until the end of that month. */
+function readDate(cell: string): string {
+  const day = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(cell);
+  if (day) return `${day[3]}-${day[2].padStart(2, '0')}-${day[1].padStart(2, '0')}`;
+  const month = /^(\d{1,2}|[a-z]{3})[a-z]*[/ -](\d{4}|\d{2})$/i.exec(cell);
+  if (!month) return cell;
+  const m = /^\d/.test(month[1]) ? Number(month[1]) : MONTHS.indexOf(month[1].toLowerCase()) + 1;
+  if (m < 1 || m > 12) return cell;
+  const year = month[2].length === 2 ? 2000 + Number(month[2]) : Number(month[2]);
+  return new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10);
+}
+
+export interface LeftOut {
+  /** Which row, and what to fix. */
+  text: string;
+  cells: Cells;
+}
+
 export interface CsvResult {
   items: MedicineItem[];
-  /** Rows left out, each with what to fix. */
-  skipped: string[];
+  leftOut: LeftOut[];
   /** What we set differently from the file, by medicine id, so no row is changed without saying so. */
   changed: { id: string; text: string }[];
+  /** Medicines on several rows, one for each batch, whose quantities were added together. */
+  combined: string[];
+  /** On the list now, but nowhere in the file. A row that was left out still counts as being in it. */
+  absent: MedicineItem[];
+}
+
+interface Line {
+  row: number;
+  cells: Cells;
 }
 
 /**
  * Reads a stock file without filling anything in. A blank cell keeps what is already saved for that
- * code; on a new medicine it stays blank, or the row is skipped if we can't list it safely without it.
+ * code; on a new medicine it stays blank, or the row is left out if we can't list it safely without it.
  */
-export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvResult {
-  const table = parseCsv(csvText.replace(/\r\n?/g, '\n').replaceAll('\0', ''));
-  if (!table) return { items: [], skipped: ['A quote mark in the file is opened but never closed, so we can’t tell where that row ends. Save it again as CSV from your spreadsheet.'], changed: [] };
-  const [heading, ...rows] = table;
-  const headers = (heading?.cells ?? []).map((h) => h.toLowerCase());
-
-  if (rows.length === 0) return { items: [], skipped: ['The file needs a heading row and at least one medicine.'], changed: [] };
-  if (!headers.includes('sku_code'))
-    return { items: [], skipped: ['The file has no “sku_code” column. Download the template to see the column names.'], changed: [] };
-
+export function readStock({ headings, rows }: StockTable, match: ColumnMatch, current: MedicineItem[]): CsvResult {
+  const columns = (Object.entries(match) as [CsvColumn, string][]).map(([column, heading]) => [column, headings.indexOf(heading)] as const);
   const saved = new Map(current.map((m) => [m.skuCode.toLowerCase(), m]));
   const items: MedicineItem[] = [];
-  const skipped: string[] = [];
+  const leftOut: LeftOut[] = [];
   const changed: CsvResult['changed'] = [];
+  const combined: string[] = [];
+  const unread = new Set<string>();
   const now = new Date().toISOString();
 
-  for (const { number: row, cells } of rows) {
-    const get = (col: (typeof CSV_HEADERS)[number]) => cells[headers.indexOf(col)] ?? '';
-    const skuCode = get('sku_code');
-    if (!skuCode) {
-      skipped.push(`Row ${row}: Add a code. We use it to match the medicine next time.`);
+  const byCode = new Map<string, Line[]>();
+  for (const { number, cells: raw } of rows) {
+    const cells: Cells = Object.fromEntries(columns.map(([column, at]) => [column, raw[at] ?? '']));
+    if (!cells.sku_code) {
+      leftOut.push({ text: `Row ${number}: Add a code. We use it to match the medicine next time.`, cells });
+      if (cells.brand_name) unread.add(cells.brand_name.toLowerCase());
       continue;
     }
+    const code = cells.sku_code.toLowerCase();
+    byCode.set(code, [...(byCode.get(code) ?? []), { row: number, cells }]);
+  }
 
-    const existing = saved.get(skuCode.toLowerCase());
+  for (const [code, lines] of byCode) {
+    const { row, cells } = oneLine(lines);
+    const get = (col: CsvColumn) => cells[col] ?? '';
+    const skuCode = get('sku_code');
+    const existing = saved.get(code);
     const base = existing ?? emptyMedicine(`csv-${Date.now()}-${row}`, skuCode);
     const problems: string[] = [];
-    for (const [col, max] of Object.entries(MAX_LENGTH))
-      if (get(col as (typeof CSV_HEADERS)[number]).length > max) problems.push(`“${col}” is longer than ${max} letters`);
-    const number = (col: (typeof CSV_HEADERS)[number], label: string, before: number): number => {
+    for (const [col, max] of Object.entries(MAX_LENGTH) as [CsvColumn, number][])
+      if (get(col).length > max) problems.push(`${COLUMN_LABEL[col].toLowerCase()} is longer than ${max} letters`);
+    const number = (col: CsvColumn, label: string, before: number): number => {
       const value = readNumber(get(col));
       if (value === undefined) return before;
-      if (Number.isNaN(value)) problems.push(`${label} “${get(col)}” is not a number`);
+      if (Number.isNaN(value)) problems.push(`${label} “${get(col)}” is ${/^-\s*[\d.]+$/.test(get(col)) ? 'below zero' : 'not a number'}`);
       else if (value >= 100_000_000) problems.push(`${label} “${get(col)}” is too large`);
       return Math.round(value * 100) / 100;
     };
@@ -268,12 +225,11 @@ export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvR
     const ceiling = number('dpco_ceiling_price', 'ceiling price', base.dpcoCeilingPrice ?? 0);
 
     const rawDate = get('best_before_date');
-    // Excel rewrites dates as DD/MM/YYYY on Indian computers.
-    const date = rawDate.replace(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`);
-    if (rawDate && !isRealDate(date)) problems.push(`best-before date “${rawDate}” must be a real date like 2028-03-31 or 31/03/2028`);
+    const date = readDate(rawDate);
+    if (rawDate && !isRealDate(date)) problems.push(`best-before date “${rawDate}” must be a real date like 31/03/2028 or 03/2028`);
 
     if (problems.length > 0 || !scheduleClass || !category || !stockStatus) {
-      skipped.push(`Row ${row}, ${brandName || skuCode}: ${problems.join('; ')}.`);
+      leftOut.push({ text: `Row ${row}, ${brandName || skuCode}: ${problems.join('; ')}.`, cells });
       continue;
     }
 
@@ -312,7 +268,26 @@ export function parseMedicineCsv(csvText: string, current: MedicineItem[]): CsvR
     });
   }
 
-  return { items, skipped, changed };
+  const absent = current.filter((m) => !byCode.has(m.skuCode.toLowerCase()) && !unread.has(m.brandName.toLowerCase()));
+  return { items, leftOut, changed, combined, absent };
+
+  /** Billing programs give each batch its own row. The total is what is on the shelf. */
+  function oneLine(lines: Line[]): Line {
+    const [first, ...rest] = lines;
+    if (rest.length === 0) return first;
+    const name = first.cells.brand_name || saved.get(first.cells.sku_code!.toLowerCase())?.brandName || first.cells.sku_code!;
+    const counts = lines.map((l) => readNumber(l.cells.quantity_available ?? ''));
+    const sameName = lines.every((l) => (l.cells.brand_name ?? '').toLowerCase() === (first.cells.brand_name ?? '').toLowerCase());
+    if (!sameName || counts.some((n) => n === undefined || Number.isNaN(n))) {
+      for (const l of rest)
+        leftOut.push({ text: `Row ${l.row}, ${l.cells.brand_name || name}: The code ${l.cells.sku_code} is already used by row ${first.row}, ${name}. Only that row was read.`, cells: l.cells });
+      return first;
+    }
+    combined.push(name);
+    // An empty batch may be old, so the other details come from one that is on the shelf.
+    const inStock = lines[counts.findIndex((n) => n! > 0)] ?? first;
+    return { row: inStock.row, cells: { ...inStock.cells, quantity_available: String(counts.reduce((a, b) => a! + b!, 0)) } };
+  }
 }
 
 /** Says which details are still blank, so nobody assumes we filled them in. */

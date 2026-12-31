@@ -3,13 +3,14 @@ import { Anek_Devanagari } from 'next/font/google';
 import { MotionConfig } from '@/components/MotionConfig';
 import { DevDataToggle } from '@/components/DevDataToggle';
 import { ToastProvider } from '@/components/ui';
+import { BUSINESS } from '@/lib/business';
 import './globals.css';
 
 // One family for English and Hindi, so both scripts share the same weight and rhythm.
 const anek = Anek_Devanagari({ subsets: ['latin', 'devanagari'], variable: '--font-anek', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: 'Pharmacy pages for Uttar Pradesh',
+  title: `${BUSINESS.name}: pharmacy pages for Uttar Pradesh`,
   description: 'A public page for your pharmacy: drug licence, registered pharmacist and weekly stock list.',
   // Until details are checked and kept on a server, search engines should not list any pharmacy here.
   robots: { index: false },

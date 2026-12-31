@@ -8,6 +8,7 @@ import { MEDICINE_SELECT, brokenRule, changedColumns, toMedicine, type MedicineR
 import { readMedicines } from '@/lib/read-medicines';
 import { saveMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
+import type { ColumnMatch } from '@/lib/stock-file';
 import type { MedicineItem } from '@/lib/types';
 
 const message = (error: Parameters<typeof saveMessage>[0]) => brokenRule(error.message) ?? saveMessage(error);
@@ -17,10 +18,12 @@ interface Props {
   confirmedAt: string;
   checker: string;
   locked?: string;
+  historyHref: string;
+  earlier: ColumnMatch[];
 }
 
 /** The stock screens, kept in the database. It checks again who may do what. */
-export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked }: Props) {
+export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, historyHref, earlier }: Props) {
   const router = useRouter();
   const [medicines, setMedicines] = useState<MedicineItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -73,6 +76,8 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked }: Prop
         confirmedAt: confirmed,
         checker,
         locked,
+        historyHref,
+        earlier,
         save: async (item) => {
           const saved = current.current.find((m) => m.id === item.id);
           const row = changedColumns(item, saved);
@@ -96,7 +101,7 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked }: Prop
           router.refresh();
           return null;
         },
-        importList: async (items, removed) => {
+        importList: async (items, removed, file) => {
           const saved = new Map(current.current.map((m) => [m.id, m]));
           const rows = items
             .map((item) => {
@@ -104,7 +109,12 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked }: Prop
               return saved.has(item.id) ? Object.keys(row).length > 0 && { ...row, id: item.id } : row;
             })
             .filter((row) => row !== false);
-          const { error } = await browserClient().rpc('import_stock', { p_pharmacy: pharmacyId, p_rows: rows, p_remove: removed.map((m) => m.id) });
+          const { error } = await browserClient().rpc('import_stock', {
+            p_pharmacy: pharmacyId,
+            p_rows: rows,
+            p_remove: removed.map((m) => m.id),
+            p_file: { name: file.name, columns: file.columns, left_out: file.leftOut },
+          });
           if (error) return message(error);
           await load();
           router.refresh();

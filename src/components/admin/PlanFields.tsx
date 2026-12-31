@@ -1,15 +1,19 @@
 import React from 'react';
 import { Field, Segmented } from '@/components/ui';
 import { TIER_LABELS } from '@/lib/compliance';
-import { addMonths, renewedUntil } from '@/lib/plan-dates';
+import { addMonths, renewedUntil, type PlanRow } from '@/lib/plan-dates';
 import type { PackageTier } from '@/lib/types';
 
 const TIERS: PackageTier[] = ['starter', 'growth', 'pro'];
 
 export interface Plan {
   tier: PackageTier;
+  /** Not asked for Starter, which is free. */
   paidUntil: string;
 }
+
+/** As the database wants it. */
+export const toPlanRow = ({ tier, paidUntil }: Plan): PlanRow => ({ tier, paid_until: tier === 'starter' ? null : paidUntil });
 
 /** `from` is the date already paid for. A new pharmacy has none, so its months count from today. */
 export function PlanFields({ plan, onChange, today, from, error }: { plan: Plan; onChange: (plan: Plan) => void; today: string; from?: string; error?: string }) {
@@ -24,8 +28,9 @@ export function PlanFields({ plan, onChange, today, from, error }: { plan: Plan;
           onChange={(tier) => onChange({ ...plan, tier })}
           options={TIERS.map((value) => ({ value, label: TIER_LABELS[value].name }))}
         />
-        <p className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{TIER_LABELS[plan.tier].tagline}</p>
+        <p className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{TIER_LABELS[plan.tier].tagline}{plan.tier === 'starter' && '. Free, with no end date.'}</p>
       </div>
+      {plan.tier !== 'starter' && (
       <div>
         <Field label="Paid until" error={error} hint="The last paid day. Editing stops after it, and the public page closes 30 days later.">
           {(p) => <input {...p} type="date" className="input" value={plan.paidUntil} onChange={(e) => onChange({ ...plan, paidUntil: e.target.value })} />}
@@ -44,6 +49,7 @@ export function PlanFields({ plan, onChange, today, from, error }: { plan: Plan;
           ))}
         </div>
       </div>
+      )}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { isPlatformAdmin, requireUser } from './access';
-import { indianDate, pageState, toIndianDate, type PageState } from './plan-dates';
+import { indianDate, pageState, paidUntil, toIndianDate, type PageState, type PlanRow } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
 
@@ -18,8 +18,9 @@ export interface AdminRow {
   storeName: string;
   district: string;
   tier: PackageTier;
+  /** Empty for a free plan. */
   paidUntil: string;
-  /** Null once the last paid day has passed. */
+  /** Null once the last paid day has passed. Infinity for a free plan. */
   daysLeft: number | null;
   page: PageState;
   /** Names of the owners who have joined. */
@@ -33,7 +34,7 @@ interface Row {
   slug: string;
   published_at: string | null;
   suspended_at: string | null;
-  plans: { tier: PackageTier; paid_until: string };
+  plans: PlanRow;
   store_profiles: { store_name: string; revenue_district: string };
   members: { display_name: string }[];
   invitations: { email: string }[];
@@ -42,8 +43,9 @@ interface Row {
 /** The most the database sends at once. */
 const LIMIT = 1000;
 
-const daysLeft = (paidUntil: string) => {
-  const days = Math.round((Date.parse(paidUntil) - Date.parse(indianDate())) / 86400000);
+const daysLeft = (plan: PlanRow) => {
+  if (!paidUntil(plan)) return Infinity;
+  const days = Math.round((Date.parse(paidUntil(plan)) - Date.parse(indianDate())) / 86400000);
   return days < 0 ? null : days;
 };
 
@@ -69,9 +71,9 @@ export async function listPharmacies(): Promise<{ rows: AdminRow[]; total: numbe
       storeName: p.store_profiles.store_name,
       district: p.store_profiles.revenue_district,
       tier: p.plans.tier,
-      paidUntil: p.plans.paid_until,
-      daysLeft: daysLeft(p.plans.paid_until),
-      page: pageState(p.published_at, p.suspended_at, p.plans.paid_until),
+      paidUntil: paidUntil(p.plans),
+      daysLeft: daysLeft(p.plans),
+      page: pageState(p.published_at, p.suspended_at, p.plans),
       owners: p.members.map((m) => m.display_name),
       invited: p.invitations.map((i) => i.email),
     })),
@@ -84,7 +86,7 @@ interface Detail {
   created_at: string;
   published_at: string | null;
   suspended_at: string | null;
-  plans: { tier: PackageTier; paid_until: string };
+  plans: PlanRow;
   store_profiles: {
     store_name: string;
     licence_title: string;
@@ -113,7 +115,7 @@ export async function getPharmacy(slug: string) {
     .overrideTypes<Detail, { merge: false }>();
   if (error) throw new Error(`Could not read this pharmacy: ${error.message}`);
   if (!data) return null;
-  return { ...data, daysLeft: daysLeft(data.plans.paid_until), page: pageState(data.published_at, data.suspended_at, data.plans.paid_until) };
+  return { ...data, daysLeft: daysLeft(data.plans), page: pageState(data.published_at, data.suspended_at, data.plans) };
 }
 
 export interface HistoryEntry {

@@ -68,7 +68,7 @@ interface AppContextValue {
   updatePharmacistProfile: (patch: Partial<PharmacistProfile>) => void;
   upsertMedicine: (item: MedicineItem) => void;
   deleteMedicine: (id: string) => void;
-  bulkImportMedicines: (items: MedicineItem[], replaceExisting: boolean) => void;
+  bulkImportMedicines: (items: MedicineItem[], removed: MedicineItem[]) => void;
   confirmStock: (checkedBy: string) => void;
   submitInquiry: (inquiry: NewInquiry) => Promise<Sent<InquiryRecord>>;
   /** The value is false when no question has this reference. */
@@ -266,22 +266,18 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
   );
 
   const bulkImportMedicines = useCallback(
-    (items: MedicineItem[], replaceExisting: boolean) => {
+    (items: MedicineItem[], removed: MedicineItem[]) => {
+      const codes = new Set([...items, ...removed].map((m) => m.skuCode));
       commit((prev) => ({
         ...prev,
-        medicines: replaceExisting
-          ? items
-          : [
-              ...items.map((i) => ({ ...i, id: prev.medicines.find((m) => m.skuCode === i.skuCode)?.id ?? i.id })),
-              ...prev.medicines.filter((m) => !items.some((i) => i.skuCode === m.skuCode)),
-            ],
+        medicines: [...items, ...prev.medicines.filter((m) => !codes.has(m.skuCode))],
         auditLogs: [
           makeAuditLog(
             adminActor,
             'STOCK_CSV_IMPORT',
             'stock',
             `${items.length}_rows`,
-            `Imported ${items.length} medicines from a CSV file${replaceExisting ? ', replacing the old list' : ''}.`
+            `Imported ${items.length} medicines from a CSV file${removed.length > 0 ? ` and removed ${removed.length}` : ''}.`
           ),
           ...prev.auditLogs,
         ].slice(0, 100),

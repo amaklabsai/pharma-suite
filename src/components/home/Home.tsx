@@ -34,7 +34,7 @@ const QUESTIONS = [
   ['Can customers pay on the page?', 'No. Your store calls the customer to confirm payment and delivery.'],
   [
     'What happens if I stop paying?',
-    'Your page stays up for 30 more days, but you can’t change it until you renew. Customer questions and delivery orders close on the day the plan ends, and your staff can still deal with the ones already sent.',
+    'Starter is free, so you can move to it and keep your page. Otherwise the page stays up for 30 more days, but you can’t change it. Customer questions and delivery orders close on the day a paid plan ends, and your staff can still deal with the ones already sent.',
   ],
   ['Where are the details kept?', 'In a database in Mumbai. Customer questions are deleted after a year. Orders and prescriptions are kept, because the law asks for five years.'],
 ];
@@ -53,7 +53,7 @@ export function Home() {
       <header className="relative z-20 bg-blue text-white">
         <div className="wrap flex min-h-16 items-center gap-1">
           <Link href="/" className="mr-auto min-w-0 truncate py-3 text-[1.1875rem] font-bold tracking-[-0.015em]">
-            {name || 'Pharmacy pages'}
+            {name}
           </Link>
           <nav aria-label="Main" className="-mr-3 flex items-center">
             <a href="#how" className={`${linkStyle} hidden md:block`}>
@@ -85,7 +85,7 @@ export function Home() {
             <div className="pointer-events-auto max-w-[620px] lg:w-1/2 lg:max-w-[560px]">
               <h1 className="hero-title">Show your licence, pharmacist and stock online</h1>
               <p className="mt-5 max-w-[34em] text-lg leading-normal text-white/90 sm:text-xl">
-                A public page for pharmacies in Uttar Pradesh. Customers can check who you are and what you have before they visit.
+                A public page for pharmacies in Uttar Pradesh. Customers can check who you are and what you have before they visit. Free to start.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 {ask ? (
@@ -229,7 +229,7 @@ export function Home() {
 
       <footer className={ask ? 'py-10' : 'mt-20 border-t border-line py-10 sm:mt-28'}>
         <div className="wrap flex flex-wrap items-baseline justify-between gap-x-10 gap-y-4 text-muted">
-          <p className="max-w-[60ch]">{name && `${name}. `}A private service for pharmacies, not a government website. The page is made for you, and what it says is yours to keep correct.</p>
+          <p className="max-w-[60ch]">{name}. A private service for pharmacies, not a government website. The page is made for you, and what it says is yours to keep correct.</p>
           <Link href="/signin" className="font-medium text-ink hover:underline">
             Sign in
           </Link>

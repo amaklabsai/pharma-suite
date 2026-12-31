@@ -61,7 +61,7 @@ export function ConfirmStock({ store, open, onClose }: { store: StockStore; open
       }
     >
       <form id="confirm-stock" noValidate onSubmit={submit} className="space-y-5">
-        <p className="text-muted">Customers will see that the list was updated today. The name is kept in Activity.</p>
+        <p className="text-muted">Customers will see that the list was updated today. The name is kept as a record.</p>
         <Field label="Who checked it?" error={errors.name}>
           {(p) => (
             <input

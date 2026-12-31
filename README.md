@@ -1,4 +1,4 @@
-# Pharmacy pages for Uttar Pradesh
+# DawaReady: pharmacy pages for Uttar Pradesh
 
 A public page for each retail pharmacy: drug licence, registered pharmacist, weekly stock list and a printed counter sign, with a dashboard to keep it up to date.
 
@@ -22,7 +22,8 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/pharmacies/<address>` | What is still missing, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
 | `/pharmacies/<address>/questions` | Questions and complaints from its public page. Growth and Pro |
 | `/pharmacies/<address>/orders` | Delivery orders with their prescriptions. Anyone there can reject one, only the pharmacist can approve. Each approved order has a cash memo at `/orders/<id>`. Pro |
-| `/pharmacies/<address>/stock` | Its stock list: add, edit, import a CSV file, and confirm it against the shelf. Owners and staff |
+| `/pharmacies/<address>/stock` | Its stock list: add, edit, upload a CSV file from any billing software, and confirm it against the shelf. Owners and staff |
+| `/pharmacies/<address>/stock/history` | Every file uploaded and every check, to print or show an inspector. The list from each day's last check can be downloaded for a year |
 | `/pharmacies/<address>/store` | Its store and licence details. Owners edit, staff read |
 | `/pharmacies/<address>/pharmacist` | Its registered pharmacist, with the photo |
 | `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
@@ -39,7 +40,7 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 - An empty string means the owner has not given that detail. Pages show "Not provided". Nothing is filled in for them.
 - A page is a draft until `missingDetails` in `src/lib/disclosures.ts` returns nothing. A draft's counter sign can't be printed.
 - Only a named person confirming the list moves the public stock date. Editing or importing does not.
-- A stock file is never guessed at. Rows without a schedule, category, stock status or MRP are left out, with the reason.
+- A stock file is never guessed at. Rows without a schedule, category, stock status or MRP are left out, with the reason. The person sees which heading holds what before it is read, and "Rate" is never taken for the selling price.
 - Questions open only when a complaints contact is named. Delivery also needs a pharmacist, district, prescription email and return policy.
 - Only an approval signed by the registered pharmacist lets a delivery order through.
 
@@ -59,13 +60,16 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - `src/lib/details.ts` maps the form fields to their columns. A refused save changes no rows and gives no error, so check the rows that come back.
 - `src/lib/medicines.ts` does the same for stock, and puts the database's stock rules into plain words. A test checks that no column or rule is left out.
 - `import_stock` saves a whole stock file or none of it, and removes only the medicines the person was shown. A code or medicine that changed meanwhile stops it.
+- `stock_updates` keeps every file and check. Only `import_stock` and `confirm_stock` write to it. Its `matching` column holds how a file was read, so the next one with the same headings needs no matching.
+- `src/lib/stock-file.ts` turns a file into headings and rows and matches the headings; `src/lib/csv.ts` turns those into medicines.
+- Don't name a column `columns`, `select`, `order`, `limit` or `offset`: they mean something else in the data address, so a filter on them is ignored without an error.
 - Pharmacist photos are public files under `<pharmacy id>/`. Replacing one uploads a new file, then removes the old one.
 
 ### Customers' details
 
 - The forms call `submit_inquiry`, `submit_order` and `withdraw_inquiry` from the customer's own browser (`src/lib/customer-forms.ts`), never from our server. The limits on sending count internet addresses, and ours would count everyone as one.
 - Limits, in `20261231182622_customer_forms.sql`: 5 messages a day from one phone number to a pharmacy, 60 an hour and 300 a day to a pharmacy, and 20 an hour from one internet address. The database refuses the rest in words the form shows.
-- `open_forms` says which forms are open. They close the day a plan ends; the page stays up for 30 more days, and staff can still answer what came in.
+- `open_forms` says which forms are open. They close the day a paid plan ends; the page stays up for 30 more days, and staff can still answer what came in.
 - A prescription is uploaded after its order is saved, to a path only that order knows, once and within an hour. Without it the order can't be approved.
 - Withdrawing consent wipes the person's details at once. The reference and time stay as proof.
 - `private.delete_old_details` runs every night through `pg_cron` and deletes questions a year old. Orders and prescriptions must be kept five years, so the first are due in 2032. Deleting them, files included, still has to be written before then.
@@ -75,7 +79,7 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 
 - `src/lib/business.ts` holds the name, WhatsApp number, phone, email and hours shown on it. Blank ones are left out, and with no way to reach you the contact section and "Ask" buttons are left out too.
 - `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: the counter sign, hospital prices (PTR and PTC), a pharmacy's own web address, and public pages in Hindi.
-- Nothing is sold online. An admin creates the pharmacy and sets how long its plan is paid.
+- Nothing is sold online. An admin creates the pharmacy. Starter is free and never ends; for Growth and Pro the admin sets the last paid day.
 
 ## Sign-in
 

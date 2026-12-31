@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useDeferredValue, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { MagnifyingGlass, PencilSimple, Plus, UploadSimple } from '@phosphor-icons/react';
 import { Empty, Note, Status, useToast } from '@/components/ui';
 import { countLabel, formatDateIN, formatINR, isExpired, validateMedicineItem } from '@/lib/compliance';
@@ -72,7 +73,7 @@ export function Stock({ store }: { store: StockStore }) {
           !locked && (
             <>
               <button type="button" className="btn btn-soft" onClick={() => setImporting(true)}>
-                <UploadSimple size={20} aria-hidden="true" /> Import CSV
+                <UploadSimple size={20} aria-hidden="true" /> Upload stock
               </button>
               <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
                 <Plus size={20} aria-hidden="true" /> Add medicine
@@ -86,6 +87,14 @@ export function Stock({ store }: { store: StockStore }) {
           <button type="button" className="link" onClick={() => setConfirming(true)}>
             Confirm the list
           </button>
+        )}
+        {store.historyHref && medicines.length > 0 && (
+          <>
+            {!locked && ' or '}
+            <Link href={store.historyHref} className="link">
+              {locked ? 'See' : 'see'} past updates
+            </Link>
+          </>
         )}
       </SectionTitle>
       {locked && <Note className="mt-6">{locked}</Note>}
@@ -122,12 +131,12 @@ export function Stock({ store }: { store: StockStore }) {
             action={
               medicines.length === 0 && !locked ? (
                 <button type="button" className="btn btn-primary" onClick={() => setImporting(true)}>
-                  Import a CSV file
+                  Upload a stock file
                 </button>
               ) : undefined
             }
           >
-            {medicines.length === 0 && !locked ? 'Import your list from billing software, or add medicines one at a time.' : undefined}
+            {medicines.length === 0 && !locked ? 'Upload the list from your billing software, or add medicines one at a time.' : undefined}
           </Empty>
         </div>
       ) : (
@@ -198,7 +207,14 @@ export function Stock({ store }: { store: StockStore }) {
 
       <MedicineForm store={store} key={editing === 'new' ? 'new' : editing?.id} item={editing} onClose={() => setEditing(null)} />
       <ConfirmStock store={store} open={confirming} onClose={() => setConfirming(false)} />
-      <StockImport store={store} open={importing} onClose={() => setImporting(false)} />
+      <StockImport
+        store={store}
+        open={importing}
+        onClose={(saved) => {
+          setImporting(false);
+          if (saved) setConfirming(true);
+        }}
+      />
     </>
   );
 }

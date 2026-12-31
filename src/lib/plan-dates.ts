@@ -1,3 +1,5 @@
+import type { PackageTier } from './types';
+
 /** Days are written YYYY-MM-DD, so they compare correctly as text. */
 
 /** The day in India, shifted if asked. The server's own clock may be on another day. */
@@ -18,9 +20,20 @@ export const renewedUntil = (paidUntil: string, today: string, months: number) =
 
 export type PageState = 'live' | 'draft' | 'suspended' | 'unpaid';
 
+/** A plan as the database keeps it. */
+export interface PlanRow {
+  tier: PackageTier;
+  paid_until: string | null;
+}
+
+/** The last paid day. Empty for Starter, which is free and never ends. */
+export const paidUntil = ({ tier, paid_until }: PlanRow) => (tier === 'starter' ? '' : (paid_until ?? ''));
+
+export const hasEnded = (plan: PlanRow, graceDays = 0) => paidUntil(plan) !== '' && paidUntil(plan) < indianDate(-graceDays);
+
 /** Same rule as live_pharmacies() in the database. */
-export const pageState = (publishedAt: string | null, suspendedAt: string | null, paidUntil: string): PageState =>
-  suspendedAt ? 'suspended' : !publishedAt ? 'draft' : paidUntil < indianDate(-30) ? 'unpaid' : 'live';
+export const pageState = (publishedAt: string | null, suspendedAt: string | null, plan: PlanRow): PageState =>
+  suspendedAt ? 'suspended' : !publishedAt ? 'draft' : hasEnded(plan, 30) ? 'unpaid' : 'live';
 
 /** Bills are numbered within a financial year, which starts on 1 April in India. */
 export function financialYear(iso: string) {

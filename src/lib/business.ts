@@ -3,7 +3,8 @@
  * Anything left blank is left out of the page, and its buttons with it.
  */
 export const BUSINESS = {
-  name: '',
+  name: 'DawaReady',
+  url: 'https://dawaready.com',
   /** With the country code, for example +91 98765 43210. */
   whatsapp: '',
   phone: '+91 70658 24436',

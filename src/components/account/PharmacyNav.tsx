@@ -36,6 +36,7 @@ export function PharmacyNav({ slug, questions, orders }: { slug: string; questio
     document.querySelector('[data-active-tab="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
   }, [pathname]);
 
+  const isOn = (href: string) => pathname === href || (href !== home && pathname.startsWith(`${href}/`));
   const tabs: { href: string; label: string; waiting?: number }[] = [
     { href: home, label: 'Overview' },
     ...(questions === undefined ? [] : [{ href: `${home}/questions`, label: 'Questions', waiting: questions }]),
@@ -46,16 +47,16 @@ export function PharmacyNav({ slug, questions, orders }: { slug: string; questio
   ];
 
   return (
-    <nav aria-label="Pharmacy" className="scroll-x mb-10 mt-5">
+    <nav aria-label="Pharmacy" className="no-print scroll-x mb-10 mt-5">
       <ul className="flex w-max gap-1 rounded-control bg-tint p-1">
         {tabs.map(({ href, label, waiting = 0 }) => (
-          <li key={href} data-active-tab={pathname === href}>
+          <li key={href} data-active-tab={isOn(href)}>
             <Link
               href={href}
-              aria-current={pathname === href ? 'page' : undefined}
+              aria-current={isOn(href) ? 'page' : undefined}
               className={cx(
                 'flex min-h-11 items-center whitespace-nowrap rounded-[9px] px-3.5 pt-[3px] text-[0.9375rem] font-medium',
-                pathname === href ? 'bg-white text-ink shadow-[0_1px_3px_rgb(21_24_30/0.16)]' : 'text-muted hover:text-ink'
+                isOn(href) ? 'bg-white text-ink shadow-[0_1px_3px_rgb(21_24_30/0.16)]' : 'text-muted hover:text-ink'
               )}
             >
               {label}

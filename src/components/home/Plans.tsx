@@ -33,7 +33,7 @@ export function Plans() {
       <ul className="mt-8 divide-y divide-line border-y border-line">
         {PLANS.map((p) => {
           const { name } = TIER_LABELS[p.tier];
-          const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy, paid ${paid === 'year' ? 'yearly' : 'monthly'}.`);
+          const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy${p.month > 0 ? `, paid ${paid === 'year' ? 'yearly' : 'monthly'}` : ''}.`);
           return (
             <li key={p.tier} className="grid gap-x-12 gap-y-6 py-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,0.75fr)]">
               <div>
@@ -50,12 +50,14 @@ export function Plans() {
               </ul>
               <div className="lg:text-right">
                 <p>
-                  <span className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">{rupees(p[paid])}</span>{' '}
-                  <span className="ml-1 text-muted">a {paid}</span>
+                  <span className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">{p.month > 0 ? rupees(p[paid]) : 'Free'}</span>{' '}
+                  {p.month > 0 && <span className="ml-1 text-muted">a {paid}</span>}
                 </p>
-                <p className="mt-2 text-muted">
-                  {paid === 'year' ? `${rupees(p.month * 12 - p.year)} less than paying monthly` : `${rupees(p.year)} if you pay yearly`}
-                </p>
+                {p.month > 0 && (
+                  <p className="mt-2 text-muted">
+                    {paid === 'year' ? `${rupees(p.month * 12 - p.year)} less than paying monthly` : `${rupees(p.year)} if you pay yearly`}
+                  </p>
+                )}
                 {ask && (
                   <a href={ask} className="btn btn-soft mt-5">
                     Ask about {name}
@@ -70,7 +72,7 @@ export function Plans() {
       <dl className="mt-8 grid gap-x-20 gap-y-6 sm:grid-cols-2">
         <div>
           <dt className="font-semibold">More than one store?</dt>
-          <dd className="mt-1 text-muted">Each licensed store has its own page and plan. Every store after the first costs {EXTRA_PREMISES_DISCOUNT}% less.</dd>
+          <dd className="mt-1 text-muted">Each licensed store has its own page and plan. On Growth and Pro, every store after the first costs {EXTRA_PREMISES_DISCOUNT}% less.</dd>
         </div>
         <div>
           <dt className="font-semibold">Want us to set it up?</dt>

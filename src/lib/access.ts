@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
-import { indianDate, pageState, toIndianDate, type PageState } from './plan-dates';
+import { hasEnded, pageState, paidUntil, toIndianDate, type PageState, type PlanRow } from './plan-dates';
 import { supabaseConfig } from './supabase/config';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -18,6 +18,7 @@ export interface Membership {
     slug: string;
     storeName: string;
     tier: PackageTier;
+    /** Empty for a free plan. */
     paidUntil: string;
     /** The last paid day has passed, so nothing can be edited. */
     lapsed: boolean;
@@ -34,7 +35,7 @@ interface Row {
     slug: string;
     published_at: string | null;
     suspended_at: string | null;
-    plans: { tier: PackageTier; paid_until: string };
+    plans: PlanRow;
     store_profiles: { store_name: string };
   };
 }
@@ -72,9 +73,9 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
         slug: p.slug,
         storeName: p.store_profiles.store_name,
         tier: p.plans.tier,
-        paidUntil: p.plans.paid_until,
-        lapsed: p.plans.paid_until < indianDate(),
-        status: pageState(p.published_at, p.suspended_at, p.plans.paid_until),
+        paidUntil: paidUntil(p.plans),
+        lapsed: hasEnded(p.plans),
+        status: pageState(p.published_at, p.suspended_at, p.plans),
       },
     }))
     .sort((a, b) => a.pharmacy.storeName.localeCompare(b.pharmacy.storeName));

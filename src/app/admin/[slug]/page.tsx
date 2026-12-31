@@ -9,7 +9,7 @@ import { getPeople, getTakeDownReason } from '@/lib/access';
 import { getHistory, getPharmacy, requireAdmin } from '@/lib/admin';
 import { formatDateIN } from '@/lib/compliance';
 import { NOT_PROVIDED } from '@/lib/disclosures';
-import { indianDate, toIndianDate } from '@/lib/plan-dates';
+import { indianDate, paidUntil, toIndianDate } from '@/lib/plan-dates';
 
 export const metadata: Metadata = { title: 'Manage a pharmacy' };
 
@@ -70,14 +70,14 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
         <h2 className="heading">Plan</h2>
         {p.daysLeft === null && (
           <Note tone="bad" className="mt-4">
-            The plan ended on {formatDateIN(p.plans.paid_until)}. The pharmacy can’t edit until you renew it.
+            The plan ended on {formatDateIN(paidUntil(p.plans))}. The pharmacy can’t edit until you renew it or move it to Starter, which is free.
           </Note>
         )}
         {/* Keyed so the form starts again from what was really saved. */}
         <PlanForm
           key={`${p.plans.tier} ${p.plans.paid_until}`}
           pharmacyId={p.id}
-          saved={{ tier: p.plans.tier, paidUntil: p.plans.paid_until }}
+          saved={{ tier: p.plans.tier, paidUntil: paidUntil(p.plans) }}
           today={indianDate()}
         />
       </section>
