@@ -45,7 +45,7 @@ export function TakeDown({ pharmacyId, suspended }: { pharmacyId: string; suspen
           : 'For a fake or unlicensed pharmacy. Customers stop seeing the page at once and the owner can’t undo it. Nothing is deleted.'}
       </p>
       <form noValidate onSubmit={(e) => void submit(e)} className="mt-5 max-w-md">
-        <Field label="Reason" error={error} hint={suspended ? 'Kept in the history.' : 'The owner sees it on their pharmacy page.'}>
+        <Field label="Reason" error={error} hint={suspended ? 'Kept in the history, which the owner can read.' : 'The owner sees it on their pharmacy page.'}>
           {(p) => (
             <input
               {...p}
@@ -59,7 +59,7 @@ export function TakeDown({ pharmacyId, suspended }: { pharmacyId: string; suspen
             />
           )}
         </Field>
-        <button type="submit" className={suspended ? 'btn btn-primary mt-4' : 'btn btn-danger mt-4'} disabled={busy}>
+        <button type="submit" className={suspended ? 'btn btn-primary mt-4' : 'btn btn-danger mt-4'} disabled={busy} aria-busy={busy}>
           {suspended ? 'Restore' : 'Take down'}
         </button>
       </form>

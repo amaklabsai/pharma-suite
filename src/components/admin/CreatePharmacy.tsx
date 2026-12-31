@@ -101,8 +101,8 @@ export function CreatePharmacy({ today }: { today: string }) {
         </Note>
       )}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating' : 'Create the pharmacy'}
+        <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
+          Create the pharmacy
         </button>
         <Link href="/admin" className="btn btn-text">
           Cancel

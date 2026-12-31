@@ -44,7 +44,7 @@ export function PublishButton({ pharmacyId, action }: { pharmacyId: string; acti
           {problem}
         </Note>
       )}
-      <button type="button" className={action === 'unpublish' ? 'btn btn-soft' : 'btn btn-primary'} disabled={working || refreshing} onClick={() => void press()}>
+      <button type="button" className={action === 'unpublish' ? 'btn bg-white hover:bg-[#e9ebef]' : 'btn btn-primary'} disabled={working || refreshing} aria-busy={working || refreshing} onClick={() => void press()}>
         {label}
       </button>
     </div>

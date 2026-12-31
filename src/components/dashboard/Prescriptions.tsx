@@ -208,8 +208,8 @@ function OrderSheet({ store, order: o, onClose }: { store: OrderStore; order: Rx
                 )}
               </Field>
               <div className="mt-3 flex gap-3">
-                <button type="button" className="btn btn-danger flex-1" onClick={reject}>
-                  {saving ? 'Saving…' : 'Reject order'}
+                <button type="button" className="btn btn-danger flex-1" aria-busy={saving} onClick={reject}>
+                  Reject order
                 </button>
                 <button type="button" className="btn btn-soft" onClick={() => setRejecting(false)}>
                   Back
@@ -219,8 +219,8 @@ function OrderSheet({ store, order: o, onClose }: { store: OrderStore; order: Rx
           ) : (
             <div className="flex flex-wrap gap-3">
               {refusal}
-              <button type="button" className="btn btn-primary flex-1" disabled={!ready} onClick={() => void decide('approved')}>
-                {saving ? 'Saving…' : 'Approve'}
+              <button type="button" className="btn btn-primary flex-1" disabled={!ready} aria-busy={saving} onClick={() => void decide('approved')}>
+                Approve
               </button>
               <button type="button" className="btn btn-danger" onClick={() => setRejecting(true)}>
                 Reject

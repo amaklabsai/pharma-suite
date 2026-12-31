@@ -202,8 +202,8 @@ export function OrderForm({ addId }: { addId: string | null }) {
         {(upload === 'sending' || upload === 'failed') && (
           <Note tone="bad" className="mt-6">
             <p role="alert">We have your order, but the prescription didn’t arrive. The pharmacist can’t approve it without one.</p>
-            <button type="button" className="btn btn-primary mt-3" onClick={() => upload === 'failed' && void sendPrescription(placed.rxUploadPath!)}>
-              {upload === 'sending' ? 'Sending…' : 'Send the prescription again'}
+            <button type="button" className="btn btn-primary mt-3" aria-busy={upload === 'sending'} onClick={() => upload === 'failed' && void sendPrescription(placed.rxUploadPath!)}>
+              Send the prescription again
             </button>
             <p className="mt-3">Keep this page open until it is sent. If it keeps failing, call {s.phone || s.grievanceOfficerPhone}.</p>
           </Note>
@@ -437,8 +437,8 @@ export function OrderForm({ addId }: { addId: string | null }) {
                 <dd>{formatINR(total)}</dd>
               </div>
             </dl>
-            <button type="submit" className="btn btn-primary mt-5 w-full" disabled={!hydrated}>
-              {sending ? 'Sending…' : 'Send to pharmacist'}
+            <button type="submit" className="btn btn-primary mt-5 w-full" disabled={!hydrated} aria-busy={sending}>
+              Send to pharmacist
             </button>
             {refused && (
               <Note tone="bad" role="alert" className="mt-3">

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Anek_Devanagari } from 'next/font/google';
 import { MotionConfig } from '@/components/MotionConfig';
 import { DevDataToggle } from '@/components/DevDataToggle';
+import { NavProgress } from '@/components/NavProgress';
 import { ToastProvider } from '@/components/ui';
 import { BUSINESS } from '@/lib/business';
 import './globals.css';
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         >
           Skip to content
         </a>
+        <NavProgress />
         <MotionConfig>
           <ToastProvider>{children}</ToastProvider>
         </MotionConfig>

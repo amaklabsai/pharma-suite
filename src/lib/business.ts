@@ -12,6 +12,9 @@ export const BUSINESS = {
   hours: '',
 };
 
+/** Where customers find a pharmacy. It is printed on counter signs, so it must keep working: the last part never changes, and neither may the rest. */
+export const publicUrl = (slug: string) => `${BUSINESS.url}/site/${slug}`;
+
 /** Where "ask us" buttons lead: WhatsApp first, then email, then a call. Null until there is a way to reach us. */
 export function askHref(message: string): string | null {
   const { whatsapp, email, phone } = BUSINESS;

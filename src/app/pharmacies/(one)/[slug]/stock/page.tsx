@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { NoAccess } from '@/components/account/NoAccess';
-import { PharmacyShell } from '@/components/account/PharmacyShell';
 import { PharmacyStock } from '@/components/account/PharmacyStock';
 import { whyStockLocked } from '@/lib/locked';
 import { getStockDate, openPharmacy } from '@/lib/pharmacy';
@@ -16,15 +15,13 @@ export default async function StockPage({ params }: { params: Promise<{ slug: st
   const { pharmacy, name } = membership;
   const [confirmedAt, earlier] = await Promise.all([getStockDate(pharmacy.id), getEarlierMatches(pharmacy.id)]);
   return (
-    <PharmacyShell pharmacy={pharmacy}>
-      <PharmacyStock
-        pharmacyId={pharmacy.id}
-        confirmedAt={confirmedAt}
-        checker={name}
-        locked={whyStockLocked(membership)}
-        historyHref={`/pharmacies/${pharmacy.slug}/stock/history`}
-        earlier={earlier}
-      />
-    </PharmacyShell>
+    <PharmacyStock
+      pharmacyId={pharmacy.id}
+      confirmedAt={confirmedAt}
+      checker={name}
+      locked={whyStockLocked(membership)}
+      historyHref={`/pharmacies/${pharmacy.slug}/stock/history`}
+      earlier={earlier}
+    />
   );
 }

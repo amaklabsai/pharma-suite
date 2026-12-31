@@ -13,7 +13,7 @@ export function CheckForm({ pharmacyId, sentAt, first, live }: { pharmacyId: str
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'approve' | 'return' | null>(null);
 
   const decide = async (approved: boolean) => {
     if (!approved && reason.trim().length < 3) {
@@ -21,7 +21,7 @@ export function CheckForm({ pharmacyId, sentAt, first, live }: { pharmacyId: str
       return focusFirstError();
     }
     if (!approved && live && !window.confirm('Send it back? The page goes offline until the owner fixes it and you approve it.')) return;
-    setBusy(true);
+    setBusy(approved ? 'approve' : 'return');
     setProblem('');
     const { error: refused } = await browserClient().rpc('admin_check', {
       p_pharmacy: pharmacyId,
@@ -29,7 +29,7 @@ export function CheckForm({ pharmacyId, sentAt, first, live }: { pharmacyId: str
       p_approved: approved,
       p_reason: reason.trim(),
     });
-    setBusy(false);
+    setBusy(null);
     if (refused) return setProblem(databaseMessage(refused));
     toast(!approved ? 'Sent back to the owner' : first ? 'Approved, the page is live' : 'Change approved');
     router.refresh();
@@ -42,7 +42,7 @@ export function CheckForm({ pharmacyId, sentAt, first, live }: { pharmacyId: str
           {problem}
         </Note>
       )}
-      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void decide(true)}>
+      <button type="button" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === 'approve'} onClick={() => void decide(true)}>
         {first ? 'Approve and publish' : 'Approve the change'}
       </button>
       <form
@@ -67,7 +67,7 @@ export function CheckForm({ pharmacyId, sentAt, first, live }: { pharmacyId: str
             />
           )}
         </Field>
-        <button type="submit" className="btn btn-soft mt-4" disabled={busy}>
+        <button type="submit" className="btn btn-soft mt-4" disabled={busy !== null} aria-busy={busy === 'return'}>
           Send it back
         </button>
       </form>

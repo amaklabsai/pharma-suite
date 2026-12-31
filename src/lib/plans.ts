@@ -21,6 +21,7 @@ export const PLANS: Plan[] = [
       'A medicine list customers can search, with prices and the date you last checked it',
       'Stock from your billing software’s CSV file, checked for mistakes before it is saved',
       'A record of every stock update and who checked it',
+      'A counter sign in Hindi and English, with a QR code that opens your page',
       'A separate sign-in for each person on your staff',
     ],
   },
@@ -45,6 +46,7 @@ export const PLANS: Plan[] = [
       'Only your registered pharmacist can approve an order',
       'Medicines that must be sold at the counter can’t be ordered',
       'A numbered cash memo with GST for each approved order',
+      'The yearly check of your page that online sellers must do, with the date it was signed',
     ],
   },
 ];

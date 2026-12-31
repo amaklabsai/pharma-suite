@@ -55,7 +55,7 @@ export function PlanForm({ pharmacyId, saved, today }: { pharmacyId: string; sav
           {problem}
         </Note>
       )}
-      <button type="submit" className="btn btn-primary" disabled={busy || same}>
+      <button type="submit" className="btn btn-primary" disabled={busy || same} aria-busy={busy}>
         Save the plan
       </button>
     </form>

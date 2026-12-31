@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
+import { LockedSection } from '@/components/account/LockedSection';
 import { NoAccess } from '@/components/account/NoAccess';
 import { PharmacyOrders } from '@/components/account/PharmacyOrders';
-import { PharmacyShell } from '@/components/account/PharmacyShell';
 import { NO_PHARMACIST, type OrderStore } from '@/components/dashboard/record-stores';
 import type { Membership } from '@/lib/access';
 import type { PharmacistDetails } from '@/lib/details';
 import { pharmacistActor } from '@/lib/disclosures';
-import { getDetails, openPharmacy } from '@/lib/pharmacy';
+import { getDetails, getWaiting, openPharmacy } from '@/lib/pharmacy';
 import { indianDate } from '@/lib/plan-dates';
 
-export const metadata: Metadata = { title: 'Orders' };
+export const metadata: Metadata = { title: 'Prescriptions' };
 
 /** The database asks for the same before it accepts an approval. */
 function findSigner({ isPharmacist, role }: Membership, p: PharmacistDetails): OrderStore['signer'] {
@@ -18,7 +18,7 @@ function findSigner({ isPharmacist, role }: Membership, p: PharmacistDetails): O
   if (!isPharmacist)
     return {
       problem: `Only the registered pharmacist can approve an order, from their own login. ${
-        role === 'owner' ? 'On the Overview page you can mark who that is.' : 'An owner marks who that is on the Overview page.'
+        role === 'owner' ? 'You can mark who that is on “Page and people”.' : 'An owner marks who that is on “Page and people”.'
       }`,
     };
   if (p.registrationValidUpto && p.registrationValidUpto < indianDate())
@@ -32,16 +32,15 @@ export default async function OrdersPage({ params }: { params: Promise<{ slug: s
   if (!membership) return <NoAccess email={user.email} />;
 
   const { pharmacy } = membership;
-  const { store, pharmacist } = await getDetails(pharmacy.id);
+  const [{ store, pharmacist }, { orders }] = await Promise.all([getDetails(pharmacy.id), getWaiting(pharmacy.id, pharmacy.tier)]);
+  if (!orders) return <LockedSection section="prescriptions" storeName={pharmacy.storeName} />;
   return (
-    <PharmacyShell pharmacy={pharmacy}>
-      <PharmacyOrders
-        pharmacyId={pharmacy.id}
-        slug={pharmacy.slug}
-        district={store.revenueDistrict}
-        rxEmail={store.registeredRxEmail}
-        signer={findSigner(membership, pharmacist)}
-      />
-    </PharmacyShell>
+    <PharmacyOrders
+      pharmacyId={pharmacy.id}
+      slug={pharmacy.slug}
+      district={store.revenueDistrict}
+      rxEmail={store.registeredRxEmail}
+      signer={findSigner(membership, pharmacist)}
+    />
   );
 }

@@ -14,7 +14,7 @@ export function EmailSignIn({ next }: { next: string }) {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'send' | 'check' | null>(null);
   const [wait, setWait] = useState(0);
   const starting = next === '/pharmacies/new';
   const codeField = useRef<HTMLInputElement>(null);
@@ -30,7 +30,7 @@ export function EmailSignIn({ next }: { next: string }) {
   }, [wait]);
 
   const fail = (message: string) => {
-    setBusy(false);
+    setBusy(null);
     setError(message);
     focusFirstError();
   };
@@ -38,7 +38,7 @@ export function EmailSignIn({ next }: { next: string }) {
   const send = async () => {
     const address = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return fail('Enter your email address, like name@example.com.');
-    setBusy(true);
+    setBusy('send');
     setError('');
     try {
       // Someone who was only just invited has no account yet, so this creates one. On its own it opens nothing.
@@ -50,14 +50,14 @@ export function EmailSignIn({ next }: { next: string }) {
     setEmail(address);
     setCode('');
     setWait(WAIT_SECONDS);
-    setBusy(false);
+    setBusy(null);
     setStep('code');
   };
 
   const verify = async () => {
     const token = code.replace(/\D/g, '');
     if (token.length < 6) return fail('Enter the whole code from the email.');
-    setBusy(true);
+    setBusy('check');
     setError('');
     try {
       const { error: refused } = await browserClient().auth.verifyOtp({ email, token, type: 'email' });
@@ -101,8 +101,8 @@ export function EmailSignIn({ next }: { next: string }) {
               />
             )}
           </Field>
-          <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-            {busy ? 'Sending' : 'Email me a code'}
+          <button type="submit" className="btn btn-primary w-full" disabled={busy !== null} aria-busy={busy === 'send'}>
+            Email me a code
           </button>
         </form>
         <Link href="/" className="btn btn-text mt-3 w-full">
@@ -144,18 +144,18 @@ export function EmailSignIn({ next }: { next: string }) {
             />
           )}
         </Field>
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {busy ? 'Checking' : 'Sign in'}
+        <button type="submit" className="btn btn-primary w-full" disabled={busy !== null} aria-busy={busy === 'check'}>
+          Sign in
         </button>
       </form>
       <div className="mt-3 flex flex-wrap gap-x-3">
-        <button type="button" className="btn btn-text flex-1" disabled={busy || wait > 0} onClick={() => void send()}>
+        <button type="button" className="btn btn-text flex-1" disabled={busy !== null || wait > 0} aria-busy={busy === 'send'} onClick={() => void send()}>
           {wait > 0 ? `Send again in ${wait}s` : 'Send another code'}
         </button>
         <button
           type="button"
           className="btn btn-text flex-1"
-          disabled={busy}
+          disabled={busy !== null}
           onClick={() => {
             setError('');
             setStep('email');

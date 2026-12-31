@@ -24,10 +24,11 @@ export function Inquiries({ store }: { store: QuestionStore }) {
   const rows = inquiries.filter(FILTERS.find((f) => f.value === filter)!.match);
   const { visible, remaining, showMore } = usePaged(rows, filter);
 
-  const [moving, setMoving] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; to: InquiryRecord['status'] } | null>(null);
+  const isMoving = (i: InquiryRecord, to: InquiryRecord['status']) => moving?.id === i.id && moving.to === to;
   const move = async (i: InquiryRecord, status: InquiryRecord['status'], undo = false) => {
     if (moving) return;
-    setMoving(i.id);
+    setMoving({ id: i.id, to: status });
     const problem = await store.setStatus(i, status);
     setMoving(null);
     if (problem) toast(problem, undefined, true);
@@ -89,16 +90,16 @@ export function Inquiries({ store }: { store: QuestionStore }) {
                       )}
                       <div className="mt-3 flex flex-wrap gap-2">
                         {i.status === 'new' && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => void move(i, 'contacted')}>
+                          <button type="button" className="btn btn-primary btn-sm" aria-busy={isMoving(i, 'contacted')} onClick={() => void move(i, 'contacted')}>
                             Mark contacted
                           </button>
                         )}
                         {i.status !== 'resolved' ? (
-                          <button type="button" className="btn btn-soft btn-sm" onClick={() => void move(i, 'resolved')}>
+                          <button type="button" className="btn btn-soft btn-sm" aria-busy={isMoving(i, 'resolved')} onClick={() => void move(i, 'resolved')}>
                             Mark resolved
                           </button>
                         ) : (
-                          <button type="button" className="btn btn-soft btn-sm" onClick={() => void move(i, 'contacted')}>
+                          <button type="button" className="btn btn-soft btn-sm" aria-busy={isMoving(i, 'contacted')} onClick={() => void move(i, 'contacted')}>
                             Reopen
                           </button>
                         )}

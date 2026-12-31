@@ -1,8 +1,8 @@
-import { AccountHeader } from '@/components/account/AccountHeader';
 import { getUser } from '@/lib/access';
+import { AccountHeader } from './AccountHeader';
 
-export default async function PharmaciesLayout({ children }: { children: React.ReactNode }) {
-  // Each page checks access itself. A layout is not drawn again on every move between pages.
+/** Around the pages that belong to no single pharmacy. */
+export async function PlainFrame({ children }: { children: React.ReactNode }) {
   const user = await getUser();
   return (
     <>

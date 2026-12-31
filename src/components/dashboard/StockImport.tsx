@@ -201,8 +201,8 @@ export function StockImport({ store, open, onClose }: { store: StockStore; open:
         Read the file
       </button>
     ) : total > 0 ? (
-      <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void bringIn()}>
-        {busy ? 'Saving…' : `Save ${countLabel(total, 'change')}`}
+      <button type="button" className="btn btn-primary w-full" disabled={busy} aria-busy={busy} onClick={() => void bringIn()}>
+        Save {countLabel(total, 'change')}
       </button>
     ) : preview && preview.ready.length > 0 ? (
       <button type="button" className="btn btn-primary w-full" onClick={() => close(true)}>

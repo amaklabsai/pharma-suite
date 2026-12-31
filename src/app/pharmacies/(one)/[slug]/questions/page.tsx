@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { NoAccess } from '@/components/account/NoAccess';
+import { LockedSection } from '@/components/account/LockedSection';
 import { PharmacyQuestions } from '@/components/account/PharmacyQuestions';
-import { PharmacyShell } from '@/components/account/PharmacyShell';
-import { openPharmacy } from '@/lib/pharmacy';
+import { getWaiting, openPharmacy } from '@/lib/pharmacy';
 
 export const metadata: Metadata = { title: 'Questions' };
 
@@ -12,9 +12,6 @@ export default async function QuestionsPage({ params }: { params: Promise<{ slug
   if (!membership) return <NoAccess email={user.email} />;
 
   const { pharmacy } = membership;
-  return (
-    <PharmacyShell pharmacy={pharmacy}>
-      <PharmacyQuestions pharmacyId={pharmacy.id} />
-    </PharmacyShell>
-  );
+  const { questions } = await getWaiting(pharmacy.id, pharmacy.tier);
+  return questions ? <PharmacyQuestions pharmacyId={pharmacy.id} /> : <LockedSection section="inquiries" storeName={pharmacy.storeName} />;
 }

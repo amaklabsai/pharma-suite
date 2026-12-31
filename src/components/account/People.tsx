@@ -29,14 +29,18 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
   const router = useRouter();
   const toast = useToast();
   const [refreshing, startRefresh] = useTransition();
+  /** Which button was pressed. */
+  const [pressed, setPressed] = useState('');
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
   const busy = working || refreshing;
+  const spins = (button: string) => busy && pressed === button;
 
   /** Buttons are only for convenience: the database checks every one of these again. */
-  const run = async (request: PromiseLike<{ data: unknown[] | null; error: PostgrestError | null }>, done: string) => {
+  const run = async (button: string, request: PromiseLike<{ data: unknown[] | null; error: PostgrestError | null }>, done: string) => {
+    setPressed(button);
     setWorking(true);
     setProblem('');
     const { data, error } = await request;
@@ -65,14 +69,14 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) return refuse('Enter an email address, like name@example.com.');
     if (invitations.some((i) => i.email === address)) return refuse('This address is already invited. See the list above.');
     const db = browserClient();
-    const sent = await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: address, role: invites }).select('id'), `${address} invited`);
+    const sent = await run('invite', db.from('invitations').insert({ pharmacy_id: pharmacyId, email: address, role: invites }).select('id'), `${address} invited`);
     if (sent) setEmail('');
   };
 
   const inviteAgain = async (i: Invitation) => {
     const db = browserClient();
-    if (await run(db.from('invitations').delete().eq('id', i.id).select('id'), 'Old invitation removed'))
-      await run(db.from('invitations').insert({ pharmacy_id: pharmacyId, email: i.email, role: i.role }).select('id'), `${i.email} invited again`);
+    if (await run(`again ${i.id}`, db.from('invitations').delete().eq('id', i.id).select('id'), 'Old invitation removed'))
+      await run(`again ${i.id}`, db.from('invitations').insert({ pharmacy_id: pharmacyId, email: i.email, role: i.role }).select('id'), `${i.email} invited again`);
   };
 
   const copyMessage = async (i: Invitation) => {
@@ -121,6 +125,7 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
                   hint="Can approve home delivery orders"
                   onChange={(on) =>
                     void run(
+                      'mark',
                       browserClient().from('members').update({ is_pharmacist: on }).eq('pharmacy_id', pharmacyId).eq('user_id', p.id).select('user_id'),
                       on ? `${p.name} can now approve orders` : `${p.name} can no longer approve orders`
                     )
@@ -135,11 +140,13 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
                 type="button"
                 className="btn btn-danger btn-sm"
                 disabled={busy}
+                aria-busy={spins(`remove ${p.id}`)}
                 aria-label={`Remove ${p.name}`}
                 onClick={() => {
                   const last = p.role === 'owner' && people.filter((o) => o.role === 'owner').length === 1;
                   if (!window.confirm(`Remove ${p.name}? They lose access to ${storeName} at once.${last ? ' It will have no owner until you invite one.' : ''}`)) return;
                   void run(
+                    `remove ${p.id}`,
                     browserClient().from('members').delete().eq('pharmacy_id', pharmacyId).eq('user_id', p.id).select('user_id'),
                     `${p.name} removed`
                   );
@@ -172,7 +179,7 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
                     </button>
                   )}
                   {manages(i.role) && i.expired && (
-                    <button type="button" className="btn btn-soft btn-sm" disabled={busy} aria-label={`Invite ${i.email} again`} onClick={() => void inviteAgain(i)}>
+                    <button type="button" className="btn btn-soft btn-sm" disabled={busy} aria-busy={spins(`again ${i.id}`)} aria-label={`Invite ${i.email} again`} onClick={() => void inviteAgain(i)}>
                       Invite again
                     </button>
                   )}
@@ -182,7 +189,8 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
                       className="btn btn-danger btn-sm"
                       disabled={busy}
                       aria-label={`Cancel the invitation for ${i.email}`}
-                      onClick={() => void run(browserClient().from('invitations').delete().eq('id', i.id).select('id'), 'Invitation cancelled')}
+                      aria-busy={spins(`cancel ${i.id}`)}
+                      onClick={() => void run(`cancel ${i.id}`, browserClient().from('invitations').delete().eq('id', i.id).select('id'), 'Invitation cancelled')}
                     >
                       Cancel
                     </button>
@@ -212,7 +220,7 @@ export function People({ pharmacyId, storeName, me, viewer, people, invitations 
               />
             )}
           </Field>
-          <button type="submit" className="btn btn-primary mt-4" disabled={busy}>
+          <button type="submit" className="btn btn-primary mt-4" disabled={busy} aria-busy={spins('invite')}>
             Invite
           </button>
         </form>

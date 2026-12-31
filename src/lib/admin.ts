@@ -1,6 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { isPlatformAdmin, requireUser } from './access';
+import { inWords } from './activity';
 import { indianDate, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -130,9 +131,6 @@ export interface HistoryEntry {
   day: string;
 }
 
-/** These two list the changed columns, like licence_title. */
-const summary = (action: string, text: string) => (/^(STORE|PHARMACIST)_UPDATED$/.test(action) ? text.replaceAll('_', ' ') : text);
-
 /** The latest things done at a pharmacy, newest first. */
 export async function getHistory(pharmacyId: string): Promise<HistoryEntry[]> {
   const { data, error } = await (await serverClient())
@@ -142,5 +140,5 @@ export async function getHistory(pharmacyId: string): Promise<HistoryEntry[]> {
     .order('id', { ascending: false })
     .limit(10);
   if (error) throw new Error(`Could not read the history: ${error.message}`);
-  return data.map((e) => ({ id: e.id, who: e.actor_name, what: summary(e.action, e.summary), day: toIndianDate(e.created_at) }));
+  return data.map((e) => ({ id: e.id, who: e.actor_name, what: inWords(e.action, e.summary), day: toIndianDate(e.created_at) }));
 }

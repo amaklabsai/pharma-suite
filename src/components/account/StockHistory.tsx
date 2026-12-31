@@ -94,7 +94,7 @@ export function StockHistory({ updates, full, slug, licence }: { updates: StockU
                   )}
                 </div>
                 {u.has_list && (
-                  <button type="button" className="no-print btn btn-soft btn-sm w-fit" disabled={busy === u.id} onClick={() => void download(u)}>
+                  <button type="button" className="no-print btn btn-soft btn-sm w-fit" disabled={busy === u.id} aria-busy={busy === u.id} onClick={() => void download(u)}>
                     <DownloadSimple size={18} aria-hidden="true" /> Download the list
                   </button>
                 )}

@@ -38,7 +38,7 @@ export function PublicFooter() {
                 ...(delivers ? [{ href: '/order', label: 'Home delivery' }] : []),
                 ...(answers ? [{ href: '/inquiry', label: 'Ask a question' }] : []),
                 { href: '/policies', label: 'Privacy, returns and complaints' },
-                // A printed sign lasts for years, so live pages get it once their web address is final.
+                // A live pharmacy prints its sign from its own dashboard.
                 ...(live ? [] : [{ href: '/print/qr-standee', label: 'Counter QR sign' }]),
                 { href: '/dashboard', label: 'Store sign in' },
               ].map((l) => (

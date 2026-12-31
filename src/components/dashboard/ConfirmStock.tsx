@@ -4,12 +4,20 @@ import React, { useState } from 'react';
 import { Sheet } from '@/components/Sheet';
 import { Check, Field, Note, focusFirstError, useToast } from '@/components/ui';
 import { countLabel } from '@/lib/compliance';
-import type { StockStore } from './stock-store';
+
+export interface StockCheck {
+  /** How many medicines are on the list. */
+  count: number;
+  /** Who is signed in, offered as the person who checked. */
+  checker: string;
+  /** Resolves to a message when it could not be saved, or null when it was. */
+  confirm: (checkedBy: string) => Promise<string | null>;
+}
 
 /** Moves the public "updated" date, so it asks who checked and that they really did. */
-export function ConfirmStock({ store, open, onClose }: { store: StockStore; open: boolean; onClose: () => void }) {
+export function ConfirmStock({ check, open, onClose }: { check: StockCheck; open: boolean; onClose: () => void }) {
   const toast = useToast();
-  const [name, setName] = useState(store.checker);
+  const [name, setName] = useState(check.checker);
   const [checked, setChecked] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; checked?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -33,7 +41,7 @@ export function ConfirmStock({ store, open, onClose }: { store: StockStore; open
     if (Object.keys(next).length > 0) return focusFirstError();
     setBusy(true);
     setProblem('');
-    const message = await store.confirm(name.trim());
+    const message = await check.confirm(name.trim());
     setBusy(false);
     if (message) return setProblem(message);
     toast('Stock list confirmed');
@@ -54,7 +62,7 @@ export function ConfirmStock({ store, open, onClose }: { store: StockStore; open
               </Note>
             )}
           </div>
-          <button type="submit" form="confirm-stock" className="btn btn-primary w-full" disabled={busy}>
+          <button type="submit" form="confirm-stock" className="btn btn-primary w-full" disabled={busy} aria-busy={busy}>
             Confirm for today
           </button>
         </>
@@ -85,7 +93,7 @@ export function ConfirmStock({ store, open, onClose }: { store: StockStore; open
           }}
           error={errors.checked}
         >
-          I checked {countLabel(store.medicines.length, 'medicine')} against the shelf and the list is correct
+          I checked {countLabel(check.count, 'medicine')} against the shelf and the list is correct
         </Check>
       </form>
     </Sheet>

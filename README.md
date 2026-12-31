@@ -20,18 +20,22 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
 | `/pharmacies/new` | Start a pharmacy on Starter. "Start free" on the landing page leads here, through sign-in |
-| `/pharmacies/<address>` | What is still missing, sending it to be checked, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
+| `/pharmacies/<address>` | Today: what to do next, confirming the stock list, the latest activity and the rules ahead. The same dashboard as the sample's |
 | `/pharmacies/<address>/questions` | Questions and complaints from its public page. Growth and Pro |
 | `/pharmacies/<address>/orders` | Delivery orders with their prescriptions. Anyone there can reject one, only the pharmacist can approve. Each approved order has a cash memo at `/orders/<id>`. Pro |
 | `/pharmacies/<address>/stock` | Its stock list: add, edit, upload a CSV file from any billing software, and confirm it against the shelf. Owners and staff |
 | `/pharmacies/<address>/stock/history` | Every file uploaded and every check, to print or show an inspector. The list from each day's last check can be downloaded for a year |
 | `/pharmacies/<address>/store` | Its store and licence details. Owners edit, staff read |
 | `/pharmacies/<address>/pharmacist` | Its registered pharmacist, with the photo |
+| `/pharmacies/<address>/qr` | The counter QR code, to download or print as an A4 sign at `/qr/sign` once the page is live. Its address is `BUSINESS.url` and never changes |
+| `/pharmacies/<address>/audit` | The yearly check of 13 dark patterns. Owners tick and sign, staff read. Pro |
+| `/pharmacies/<address>/activity` | Who changed what |
+| `/pharmacies/<address>/people` | Publishing the page or taking it offline, the package, and people. Owners invite and remove staff, and mark the pharmacist |
 | `/admin` | For platform admins: every pharmacy, with those waiting to be checked first, who owns it, its plan, and which renewals are due |
 | `/admin/new` | Create a pharmacy and invite its owner |
 | `/admin/<address>` | Change its plan, invite or remove people, approve it or send it back, take its page down, see its history |
 | `/site/<address>` | A published pharmacy's public page, with `/medicines` and `/policies`, and `/inquiry` and `/order` when its package includes them |
-| `/site/<address>/dashboard` | The browser-only dashboard, until every part of it is in the database |
+| `/site/<address>/dashboard` | The sample's dashboard, which keeps everything in the browser. For a published pharmacy it leads to the real one |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
 
 In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult data.
@@ -48,7 +52,7 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 
 ## Database
 
-The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, stock, publishing, the public page, questions and orders use them. The yearly audit and the activity list do not yet.
+The tables and access rules are in `supabase/migrations`, in the order they must run. Sign-in, people, store and pharmacist details, stock, publishing, the public page, questions, orders, the yearly audit and the activity list use them.
 
 They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file that is already live: add a new one, test it, then apply it.
 
@@ -80,7 +84,7 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 ### The home page
 
 - `src/lib/business.ts` holds the name, WhatsApp number, phone, email and hours shown on it. Blank ones are left out, and with no way to reach you the contact section and "Ask" buttons are left out too.
-- `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: the counter sign, hospital prices (PTR and PTC), a pharmacy's own web address, and public pages in Hindi.
+- `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: hospital prices (PTR and PTC), a pharmacy's own web address, and public pages in Hindi.
 - Nothing is sold online. An owner starts on Starter, which is free and never ends. For Growth and Pro they ask, and an admin sets the plan and its last paid day.
 
 ## Sign-in
@@ -107,4 +111,4 @@ insert into public.platform_admins (user_id) select id from auth.users where ema
 
 ## Not ready for real use
 
-A published pharmacy's page doesn't offer the counter sign until its web address is final. The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. For a published pharmacy that address leads to its real dashboard. Don't enter real customer details there. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.
+The dashboard under `/site/<address>/dashboard` works only on that browser's copy and has no sign-in, so it keeps nobody out. For a published pharmacy that address leads to its real dashboard. Don't enter real customer details there. The legal notes in `COMPLIANCE.md` need checking against the signed circular before launch.

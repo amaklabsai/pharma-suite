@@ -202,8 +202,8 @@ export function InquiryForm({ about, initialTopic }: { about: string; initialTop
             }}
             invalid={Boolean(errors.consent)}
           />
-          <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={!hydrated}>
-            {sending ? 'Sending…' : complaint ? 'Send complaint' : 'Send question'}
+          <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={!hydrated} aria-busy={sending}>
+            {complaint ? 'Send complaint' : 'Send question'}
           </button>
           {refused && (
             <Note tone="bad" role="alert">
@@ -293,8 +293,8 @@ function WithdrawConsent() {
             />
           )}
         </Field>
-        <button type="submit" className="btn btn-soft mt-3" disabled={!hydrated}>
-          {busy ? 'Withdrawing…' : 'Withdraw consent'}
+        <button type="submit" className="btn btn-soft mt-3" disabled={!hydrated} aria-busy={busy}>
+          Withdraw consent
         </button>
         <div role="status">{result?.ok && <Note tone="ok" className="mt-4">{result.text}</Note>}</div>
       </form>

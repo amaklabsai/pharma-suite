@@ -65,8 +65,8 @@ export function JoinPharmacy({ knownName }: { knownName?: string }) {
           )}
         </Field>
       )}
-      <button type="submit" className={knownName ? 'btn btn-primary' : 'btn btn-primary w-full'} disabled={busy}>
-        {busy ? 'Joining' : 'Join'}
+      <button type="submit" className={knownName ? 'btn btn-primary' : 'btn btn-primary w-full'} disabled={busy} aria-busy={busy}>
+        Join
       </button>
     </form>
   );

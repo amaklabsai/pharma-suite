@@ -32,8 +32,8 @@ export function SaveBar({ dirty, onDiscard, busy, problem }: Props) {
         <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={onDiscard}>
           Discard
         </button>
-        <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-          {busy ? 'Saving' : 'Save'}
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy} aria-busy={busy}>
+          Save
         </button>
       </div>
     </motion.div>

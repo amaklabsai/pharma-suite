@@ -32,7 +32,7 @@ Applies to every retail or hospital pharmacy running a public disclosure site (n
   - **UP State Pharmacy Council** (or applicable SPC) registration number
   - Plain, non-promotional identification photograph (no cure boasts, endorsements, or promotional self-photos)
 - [ ] **Weekly-updated medicine stock list (`UP FSDA`):** Searchable public stock directory displaying a prominent **last-updated date/timestamp** (refresh at least every 7 days; CSV/Excel upload workflow recommended).
-- [ ] **Billing-counter access (`UP FSDA`):** Display the website URL and/or a **scannable QR code** visibly at the billing counter (bilingual Hindi + English standee at `/print/qr-standee`).
+- [ ] **Billing-counter access (`UP FSDA`):** Display the website URL and/or a **scannable QR code** visibly at the billing counter (bilingual Hindi + English sign, printed from **Counter QR** in the dashboard).
 - [ ] **Hospital / In-Patient Pharmacy extra disclosures (`UP FSDA`, toggleable):**
   - **Manufacturer name**
   - **Brand name** and **Generic name**

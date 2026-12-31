@@ -72,8 +72,8 @@ export function StartPharmacy({ knownName }: { knownName?: string }) {
         </Note>
       )}
       <div>
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {busy ? 'Creating' : 'Create my pharmacy'}
+        <button type="submit" className="btn btn-primary w-full" disabled={busy} aria-busy={busy}>
+          Create my pharmacy
         </button>
         <p className="mt-3 text-[0.9375rem] text-muted">Only for a pharmacy you own or are allowed to set up. We check its licence before the page goes live.</p>
       </div>

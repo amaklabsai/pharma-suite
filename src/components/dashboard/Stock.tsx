@@ -206,7 +206,7 @@ export function Stock({ store }: { store: StockStore }) {
       <WordingCheck />
 
       <MedicineForm store={store} key={editing === 'new' ? 'new' : editing?.id} item={editing} onClose={() => setEditing(null)} />
-      <ConfirmStock store={store} open={confirming} onClose={() => setConfirming(false)} />
+      <ConfirmStock check={{ count: medicines.length, checker: store.checker, confirm: store.confirm }} open={confirming} onClose={() => setConfirming(false)} />
       <StockImport
         store={store}
         open={importing}

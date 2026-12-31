@@ -54,7 +54,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
   const [m, setM] = useState<MedicineItem>(() => (item && item !== 'new' ? item : blank()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [problem, setProblem] = useState('');
 
   const update = (patch: Partial<MedicineItem>) => {
@@ -72,11 +72,11 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
   const blocking = issues.filter((i) => i.severity === 'error' && !(i.category === 'BANNED_FDC' && m.isBannedFdc));
 
   /** Keeps the form open, with everything typed, when it could not be saved. */
-  const send = async (work: Promise<string | null>, done: () => void) => {
-    setBusy(true);
+  const send = async (what: 'save' | 'remove', work: Promise<string | null>, done: () => void) => {
+    setBusy(what);
     setProblem('');
     const message = await work;
-    setBusy(false);
+    setBusy(null);
     if (message) return setProblem(message);
     done();
     onClose();
@@ -110,7 +110,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
     if (Object.keys(next).length > 0) return focusFirstError();
     if (blocking.length > 0) return;
     const tidy = { ...m, isPregabalin: pregabalin, skuCode: m.skuCode.trim(), brandName: m.brandName.trim(), genericName: m.genericName.trim() };
-    void send(store.save(tidy), () => toast(`${tidy.brandName} ${isNew ? 'added' : 'saved'}`));
+    void send('save', store.save(tidy), () => toast(`${tidy.brandName} ${isNew ? 'added' : 'saved'}`));
   };
 
   const text = (key: TextKey, label: string, extra: { hint?: string; optional?: boolean; type?: string; wide?: boolean; max?: number } = {}) => (
@@ -141,16 +141,17 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
             )}
           </div>
           <div className="flex gap-3">
-            <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={busy || blocking.length > 0}>
+            <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={busy !== null || blocking.length > 0} aria-busy={busy === 'save'}>
               {isNew ? 'Add medicine' : 'Save changes'}
             </button>
             {!isNew && item && (
               <button
                 type="button"
                 className="btn btn-danger"
-                disabled={busy}
+                disabled={busy !== null}
+                aria-busy={busy === 'remove'}
                 onClick={() =>
-                  void send(store.remove(item), () =>
+                  void send('remove', store.remove(item), () =>
                     toast(`${item.brandName} deleted`, async () => {
                       const message = await store.save(item);
                       if (message) toast(message, undefined, true);

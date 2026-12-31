@@ -1,4 +1,5 @@
 import { getStockFreshness, isDoorstepEligible, isExpired } from './compliance';
+import { indianDate } from './plan-dates';
 import type { Tone } from '@/components/ui';
 import type { ComplianceIssue, InquiryRecord, MedicineCategory, MedicineItem, RxOrderRecord, ScheduleClass, StockStatus } from './types';
 
@@ -87,12 +88,16 @@ export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()
 export const isPhone = (v: string) => /^[+\d\s-]{8,16}$/.test(v.trim()) && v.replace(/\D/g, '').length >= 10;
 
 /** Upcoming dates from COMPLIANCE.md section 6, shown to staff until they pass. */
-export const RULE_CHANGES = [
+const RULE_CHANGES = [
   { date: '2027-01-01', text: 'New e-commerce rules start: 30-day low price, best-before date and return cost must be shown' },
   { date: '2027-01-09', text: 'Oral liquids over 12% alcohol in packs above 30 ml become Schedule H1, so counter only (expected date)' },
   { date: '2027-05-13', text: 'The main duties of the data protection law (DPDP) start' },
   { date: '2027-07-01', text: 'Packaged goods must be searchable by country of origin' },
 ];
+
+export const rulesAhead = () => RULE_CHANGES.filter((r) => r.date >= indianDate());
+
+export const todayInWords = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 
 /** A rule check in words the store can act on. */
 export function issueText(issue: ComplianceIssue): string {
