@@ -19,16 +19,17 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/start` | Try setting up a pharmacy, kept in this browser only |
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
-| `/pharmacies/<address>` | What is still missing, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
+| `/pharmacies/new` | Start a pharmacy on Starter. "Start free" on the landing page leads here, through sign-in |
+| `/pharmacies/<address>` | What is still missing, sending it to be checked, publishing, its plan and people. Owners invite and remove staff, and mark the pharmacist |
 | `/pharmacies/<address>/questions` | Questions and complaints from its public page. Growth and Pro |
 | `/pharmacies/<address>/orders` | Delivery orders with their prescriptions. Anyone there can reject one, only the pharmacist can approve. Each approved order has a cash memo at `/orders/<id>`. Pro |
 | `/pharmacies/<address>/stock` | Its stock list: add, edit, upload a CSV file from any billing software, and confirm it against the shelf. Owners and staff |
 | `/pharmacies/<address>/stock/history` | Every file uploaded and every check, to print or show an inspector. The list from each day's last check can be downloaded for a year |
 | `/pharmacies/<address>/store` | Its store and licence details. Owners edit, staff read |
 | `/pharmacies/<address>/pharmacist` | Its registered pharmacist, with the photo |
-| `/admin` | For platform admins: every pharmacy, who owns it, its plan, and which renewals are due |
+| `/admin` | For platform admins: every pharmacy, with those waiting to be checked first, who owns it, its plan, and which renewals are due |
 | `/admin/new` | Create a pharmacy and invite its owner |
-| `/admin/<address>` | Change its plan, invite or remove people, check its licence details, take its page down, see its history |
+| `/admin/<address>` | Change its plan, invite or remove people, approve it or send it back, take its page down, see its history |
 | `/site/<address>` | A published pharmacy's public page, with `/medicines` and `/policies`, and `/inquiry` and `/order` when its package includes them |
 | `/site/<address>/dashboard` | The browser-only dashboard, until every part of it is in the database |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
@@ -39,6 +40,7 @@ In development, add `?data=worst`, `empty`, `one` or `huge` to try difficult dat
 
 - An empty string means the owner has not given that detail. Pages show "Not provided". Nothing is filled in for them.
 - A page is a draft until `missingDetails` in `src/lib/disclosures.ts` returns nothing. A draft's counter sign can't be printed.
+- A page first goes live when a platform admin approves it. After that its owner publishes and takes it down freely. Changing the name, licence, holder or address puts it back on the admin's list; the page stays up meanwhile, unless the admin sends it back.
 - Only a named person confirming the list moves the public stock date. Editing or importing does not.
 - A stock file is never guessed at. Rows without a schedule, category, stock status or MRP are left out, with the reason. The person sees which heading holds what before it is read, and "Rate" is never taken for the selling price.
 - Questions open only when a complaints contact is named. Delivery also needs a pharmacist, district, prescription email and return policy.
@@ -79,15 +81,17 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 
 - `src/lib/business.ts` holds the name, WhatsApp number, phone, email and hours shown on it. Blank ones are left out, and with no way to reach you the contact section and "Ask" buttons are left out too.
 - `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: the counter sign, hospital prices (PTR and PTC), a pharmacy's own web address, and public pages in Hindi.
-- Nothing is sold online. An admin creates the pharmacy. Starter is free and never ends; for Growth and Pro the admin sets the last paid day.
+- Nothing is sold online. An owner starts on Starter, which is free and never ends. For Growth and Pro they ask, and an admin sets the plan and its last paid day.
 
 ## Sign-in
 
-Someone enters their email, gets a code, and joins every pharmacy that invited that address. An account without an invitation opens nothing. The database decides who can do what; hiding a button is only for convenience.
+Someone enters their email and gets a code. If a pharmacy invited that address they join it, otherwise they can start their own, up to 3 for each person (`start_pharmacy`). The database decides who can do what; hiding a button is only for convenience.
 
 - `src/middleware.ts` renews the session on `/signin`, `/pharmacies` and `/admin` only. Each page under `/pharmacies` must call `openPharmacy` from `src/lib/pharmacy.ts` itself and show nothing without a membership, and each page under `/admin` must call `requireAdmin` from `src/lib/admin.ts`. A layout is not a guard.
 - Signing out affects only that device.
 - Nobody is emailed when they are invited. Whoever invited them copies a message and sends it.
+- Nobody is emailed about checking either: the admin finds new pharmacies at the top of `/admin`, and the owner sees the result on their pharmacy's page.
+- `admin_check` takes the `sent_at` the admin was shown. It moves when the owner changes something, so an approval never covers details the admin has not seen.
 - Admins invite owners, and owners invite staff. Only an admin changes a plan or takes a page down. Admins can't read customers' questions or orders.
 
 Setting up a Supabase project (once):

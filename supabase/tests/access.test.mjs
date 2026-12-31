@@ -37,6 +37,14 @@ const readCsv = (text, saved = []) => {
   const table = readTable(text);
   return 'error' in table ? { ...table, items: [], leftOut: [] } : readStock(table, guessColumns(table), saved);
 };
+const sentAt = async (id) => (await db.system('select sent_at::text t from public.pharmacies where id = $1', [id])).rows[0].t;
+const check = async (id, approved = true, reason = '', at) =>
+  db.as(U.admin, 'select public.admin_check($1, $2, $3, $4)', [id, at ?? (await sentAt(id)), approved, reason]);
+/** The owner sends it, an admin approves it, and the page is live. */
+const goLive = async (owner, id) => {
+  await db.as(owner, 'select public.send_for_check($1)', [id]);
+  await check(id);
+};
 const setPaid = (id, days, tier = 'pro') => db.system(`update public.plans set tier = $2, paid_until = private.today() + $3::int where pharmacy_id = $1`, [id, tier, days]);
 const complete = async (owner, id) => {
   await db.as(owner, `update public.store_profiles set licence_title='Pharmacy', entity_type='proprietorship', form_20_number='F20', licence_holder_name='H', premises_address='1 Road', revenue_district='Varanasi',
@@ -77,9 +85,10 @@ test('a draft is invisible, and cannot go live while details are missing', async
   await db.as(U.staffA, 'select public.confirm_stock($1, $2)', [A, 'Ravi']);
   await refused(db.as(U.staffA, 'select public.publish_pharmacy($1)', [A]), /Only the owner/);
   await refused(db.as(U.ownerB, 'select public.publish_pharmacy($1)', [A]), /don’t have access/);
-  await db.as(U.ownerA, 'select public.publish_pharmacy($1)', [A]);
+  await refused(db.as(U.ownerA, 'select public.publish_pharmacy($1)', [A]), /has to be checked/);
+  await goLive(U.ownerA, A);
   await db.as(U.ownerB, 'select public.confirm_stock($1, $2)', [B, 'Mina']);
-  await db.as(U.ownerB, 'select public.publish_pharmacy($1)', [B]);
+  await goLive(U.ownerB, B);
   assert.equal((await rows(null, 'select slug from public.pharmacies')).length, 2);
 });
 
@@ -259,7 +268,7 @@ test('customers can’t flood a pharmacy', async () => {
   await complete(U.ownerA, E);
   await db.as(U.ownerA, ADD, [E, 'E1', 'Balm', 'Menthol', 'OTC', 'OTC', 50, 50]);
   await db.as(U.ownerA, 'select public.confirm_stock($1, $2)', [E, 'Eve']);
-  await db.as(U.ownerA, 'select public.publish_pharmacy($1)', [E]);
+  await goLive(U.ownerA, E);
   const from = (headers) => db.system(`select set_config('request.headers', $1, false)`, [JSON.stringify(headers)]);
   let n = 0;
   const ask = (over = {}) => inquiry('store-e', { phone: String(7000000000 + n++), ...over });
@@ -420,6 +429,99 @@ test('an admin can take a page down, and the owner cannot undo it', async () => 
   assert.equal(await live(), 1);
 });
 
+test('anyone with an emailed code can start a free pharmacy, up to 3', async () => {
+  const start = (who, slug, name = 'New Store', me = 'Nita', method) =>
+    db.as(who, 'select public.start_pharmacy($1, $2, $3) id', [slug, name, me], method).then((r) => r.rows[0].id);
+  await refused(start(null, 'mine'), DENIED);
+  await refused(start(U.stranger, 'mine', 'X', 'Nita', 'password'), /code we email/);
+  await refused(start(U.stranger, 'mine', 'X', ' '), /Enter your name/);
+  await refused(start(U.stranger, 'mine', ' '), /store_name/);
+  await refused(start(U.stranger, 'store-a'), /pharmacies_slug_key/);
+  for (const slug of ['new', 'dawaready', 'admin']) await refused(start(U.stranger, slug), /slug_reserved/);
+  assert.equal((await rows(U.stranger, 'select 1 from public.pharmacies')).length, 0, 'a refusal leaves nothing half made');
+
+  const id = await start(U.stranger, ' Mine-1 ');
+  const [mine] = await rows(U.stranger, `select p.slug, p.published_at, p.checked_at, l.tier, l.paid_until, m.role, m.display_name from public.pharmacies p
+    join public.plans l on l.pharmacy_id = p.id join public.members m on m.pharmacy_id = p.id where p.id = $1`, [id]);
+  assert.deepEqual(mine, { slug: 'mine-1', published_at: null, checked_at: null, tier: 'starter', paid_until: null, role: 'owner', display_name: 'Nita' });
+  assert.equal((await db.as(U.stranger, `update public.plans set tier = 'pro', paid_until = '2099-01-01'`)).affectedRows, 0);
+  assert.equal((await db.as(U.stranger, `update public.store_profiles set phone = '1' where pharmacy_id = $1`, [id])).affectedRows, 1);
+  assert.deepEqual([...new Set((await rows(U.stranger, 'select actor_name from public.activity_log')).map((r) => r.actor_name))], ['Nita']);
+  await start(U.stranger, 'mine-2');
+  await start(U.stranger, 'mine-3');
+  await refused(start(U.stranger, 'mine-4'), /already started 3/);
+  await db.system(`delete from public.pharmacies where slug like 'mine-%'`);
+});
+
+test('someone invited is told who by, and nobody else is', async () => {
+  const invited = async (who) => (await rows(who, 'select * from public.my_invitations()')).map((r) => r.store_name);
+  await refused(invited(null), DENIED);
+  await db.as(U.admin, `insert into public.invitations (pharmacy_id, email, role) values ($1, 'stranger@example.com', 'owner')`, [B]);
+  assert.deepEqual([await invited(U.stranger), await invited(U.staffA)], [['STORE-B'], []]);
+  await db.system(`update public.invitations set expires_at = now() where email = 'stranger@example.com' and accepted_at is null`);
+  assert.deepEqual(await invited(U.stranger), []);
+  await db.system(`delete from public.invitations where email = 'stranger@example.com' and accepted_at is null`);
+});
+
+test('a page first goes live only after an admin checks it, and a changed licence is checked again', async () => {
+  const id = (await rows(U.stranger, `select public.start_pharmacy('to-check', 'To Check', 'Nita') id`))[0].id;
+  const live = async () => (await rows(null, `select 1 from public.pharmacies where slug = 'to-check'`)).length;
+  const state = async () =>
+    (await rows(U.stranger, 'select checked_at is not null checked, sent_at is not null sent, check_note note from public.pharmacies where id = $1', [id]))[0];
+  const send = (who = U.stranger) => db.as(who, 'select public.send_for_check($1)', [id]);
+  const edit = (set) => db.as(U.stranger, `update public.store_profiles set ${set} where pharmacy_id = $1`, [id]);
+
+  await refused(send(), /Still missing/);
+  await complete(U.stranger, id);
+  assert.equal((await state()).sent, false, 'filling it in sends nothing');
+  await db.as(U.stranger, ADD, [id, 'S1', 'Balm', 'Menthol', 'OTC', 'OTC', 50, 50]);
+  await db.as(U.stranger, `select public.confirm_stock($1, 'Nita')`, [id]);
+  await refused(send(U.ownerA), /don’t have access/);
+  for (const set of ['checked_at = now()', 'sent_at = now()', `check_note = ''`, 'created_by = null'])
+    await refused(db.as(U.stranger, `update public.pharmacies set ${set}`), DENIED);
+  await send();
+  await refused(db.as(U.stranger, 'select public.publish_pharmacy($1)', [id]), /has to be checked/);
+  await refused(db.as(U.stranger, 'select public.admin_check($1, $2, true, null)', [id, await sentAt(id)]), /platform admin/);
+
+  // The owner swaps the number while the admin is reading the old one.
+  const seen = await sentAt(id);
+  await edit(`form_20_number = 'OTHER'`);
+  await refused(check(id, true, '', seen), /changed since you opened it/);
+  await refused(check(id, false, ' '), /Say what to fix/);
+  await check(id, false, 'The number is not on the register');
+  assert.deepEqual([await state(), await live()], [{ checked: false, sent: false, note: 'The number is not on the register' }, 0]);
+
+  await send();
+  assert.equal((await state()).note, '');
+  await edit(`form_20_number = ''`);
+  await refused(check(id), /since removed: Form 20 number/);
+  await edit(`form_20_number = 'F20'`);
+  await check(id);
+  assert.deepEqual([await state(), await live()], [{ checked: true, sent: false, note: '' }, 1]);
+
+  // Afterwards the owner is free to take it down, put it back and change everyday details.
+  await db.as(U.stranger, 'select public.unpublish_pharmacy($1)', [id]);
+  await db.as(U.stranger, 'select public.publish_pharmacy($1)', [id]);
+  await edit(`phone = '3'`);
+  assert.deepEqual([(await state()).sent, await live()], [false, 1]);
+  for (const set of [`form_20_number = 'NEW'`, `store_name = 'Other'`, `premises_address = '2 Road'`, `licence_holder_name = 'Z'`]) {
+    await edit(set);
+    assert.deepEqual([(await state()).sent, await live()], [true, 1], 'looked at again while the page stays up');
+    await check(id);
+  }
+  // Approving a change does not put back a page the owner took down.
+  await db.as(U.stranger, 'select public.unpublish_pharmacy($1)', [id]);
+  await edit(`form_20_number = 'NEWER'`);
+  await check(id);
+  assert.equal(await live(), 0);
+  await db.as(U.stranger, 'select public.publish_pharmacy($1)', [id]);
+  await edit(`form_20_number = 'FAKE'`);
+  await check(id, false, 'Wrong number');
+  assert.equal(await live(), 0, 'sending back hides the page');
+  await refused(db.as(U.stranger, 'select public.publish_pharmacy($1)', [id]), /has to be checked/);
+  await db.system('delete from public.pharmacies where id = $1', [id]);
+});
+
 test('the activity log names who did it, counts items, and cannot be changed', async () => {
   await db.as(U.staffA, `insert into public.medicines (pharmacy_id, sku_code, brand_name, generic_name, category, schedule_class, stock_status, mrp)
     select $1, 'L' || n, 'Log ' || n, 'x', 'OTC', 'OTC', 'in_stock', 5 from generate_series(1, 12) n`, [A]);
@@ -434,8 +536,8 @@ test('nothing else is open: every table has row rules, and only the listed funct
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
   assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
-  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
-    'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'sign_yearly_audit', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
+  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_check', 'admin_create_pharmacy', 'admin_set_suspended', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
+    'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
 });

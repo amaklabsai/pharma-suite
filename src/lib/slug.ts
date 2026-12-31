@@ -1,5 +1,5 @@
-/** Kept free for the product's own addresses. The database refuses these too, except `new`, which is /admin/new. */
-export const RESERVED_SLUGS = new Set(['www', 'app', 'admin', 'api', 'localhost', 'kashi-medicos', 'new']);
+/** Kept free for the product's own addresses. The database refuses these too. `new` is /pharmacies/new and /admin/new. */
+export const RESERVED_SLUGS = new Set(['www', 'app', 'admin', 'api', 'localhost', 'kashi-medicos', 'new', 'dawaready']);
 
 export const toSlug = (text: string) =>
   text

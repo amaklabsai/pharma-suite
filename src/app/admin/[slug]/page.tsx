@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageStatus } from '@/components/account/PageStatus';
 import { People } from '@/components/account/People';
+import { CheckForm } from '@/components/admin/CheckForm';
 import { PlanForm } from '@/components/admin/PlanForm';
 import { TakeDown } from '@/components/admin/TakeDown';
 import { Facts, Note } from '@/components/ui';
@@ -38,6 +39,35 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
   ]);
   const s = p.store_profiles;
   const given = (value: string | null) => value?.trim() || <span className="font-normal text-muted">{NOT_PROVIDED}</span>;
+  const first = p.checked_at === null;
+  const licence = (
+    <section className="mt-14">
+      <h2 className="heading">{p.toCheck ? (first ? 'Check this pharmacy' : 'Check the changed details') : 'Licence details'}</h2>
+      <p className="mt-1 text-muted">
+        Typed in by the owner. Compare them with the official record or a copy of the licence.
+        {p.sent_at && p.toCheck && ` Waiting since ${formatDateIN(toIndianDate(p.sent_at))}.`}
+      </p>
+      <Facts
+        className="mt-4 border-y border-line"
+        items={[
+          ['Title on the licence', given(s.licence_title)],
+          ['Form 20', given(s.form_20_number)],
+          ['Form 21', given(s.form_21_number)],
+          ['Licence holder', given(s.licence_holder_name)],
+          ['Licensing authority', given(s.licensing_authority)],
+          ['Address', given([s.premises_address, s.revenue_district].filter((v) => v.trim()).join(', '))],
+          ['Pharmacist', given(p.pharmacists.full_name)],
+          ['Pharmacist’s registration', given(p.pharmacists.registration_number)],
+          ['Registration valid until', p.pharmacists.registration_valid_upto ? formatDateIN(p.pharmacists.registration_valid_upto) : given(null)],
+          ['Phone', given(s.phone)],
+          ['Email', given(s.email)],
+        ]}
+      />
+      {/* Keyed so the form starts again when the owner changes something. */}
+      {p.sent_at && p.toCheck && <CheckForm key={p.sent_at} pharmacyId={p.id} sentAt={p.sent_at} first={first} live={p.page === 'live'} />}
+    </section>
+  );
+
   return (
     <div className="mx-auto max-w-3xl">
       {back}
@@ -46,6 +76,11 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
       {takenDown && (
         <Note tone="bad" className="mt-6 [overflow-wrap:anywhere]">
           {takenDown}
+        </Note>
+      )}
+      {p.check_note && (
+        <Note tone="warn" className="mt-6">
+          Sent back to the owner: {p.check_note}
         </Note>
       )}
       <Facts
@@ -62,9 +97,12 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
             ),
           ],
           ['Created', formatDateIN(toIndianDate(p.created_at))],
+          ['Checked', p.checked_at ? formatDateIN(toIndianDate(p.checked_at)) : 'Not yet'],
           ['Published', p.published_at ? formatDateIN(toIndianDate(p.published_at)) : 'Not yet'],
         ]}
       />
+
+      {p.toCheck && licence}
 
       <section className="mt-14">
         <h2 className="heading">Plan</h2>
@@ -84,26 +122,7 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
 
       <People pharmacyId={p.id} storeName={s.store_name} me={user.id} viewer="admin" people={people} invitations={invitations} />
 
-      <section className="mt-14">
-        <h2 className="heading">Licence to check</h2>
-        <p className="mt-1 text-muted">Typed in by the owner. Compare it with a copy of the licence.</p>
-        <Facts
-          className="mt-4 border-y border-line"
-          items={[
-            ['Title on the licence', given(s.licence_title)],
-            ['Form 20', given(s.form_20_number)],
-            ['Form 21', given(s.form_21_number)],
-            ['Licence holder', given(s.licence_holder_name)],
-            ['Licensing authority', given(s.licensing_authority)],
-            ['Address', given([s.premises_address, s.revenue_district].filter((v) => v.trim()).join(', '))],
-            ['Pharmacist', given(p.pharmacists.full_name)],
-            ['Pharmacist’s registration', given(p.pharmacists.registration_number)],
-            ['Registration valid until', p.pharmacists.registration_valid_upto ? formatDateIN(p.pharmacists.registration_valid_upto) : given(null)],
-            ['Phone', given(s.phone)],
-            ['Email', given(s.email)],
-          ]}
-        />
-      </section>
+      {!p.toCheck && licence}
 
       <TakeDown key={String(p.suspended_at)} pharmacyId={p.id} suspended={p.suspended_at !== null} />
 

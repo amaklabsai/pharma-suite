@@ -6,7 +6,7 @@ export const BUSINESS = {
   name: 'DawaReady',
   url: 'https://dawaready.com',
   /** With the country code, for example +91 98765 43210. */
-  whatsapp: '',
+  whatsapp: '+91 70658 24436',
   phone: '+91 70658 24436',
   email: 'info@amaklabs.com',
   hours: '',

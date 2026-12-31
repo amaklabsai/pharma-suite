@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
-import { hasEnded, pageState, paidUntil, toIndianDate, type PageState, type PlanRow } from './plan-dates';
+import { hasEnded, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { supabaseConfig } from './supabase/config';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -23,6 +23,12 @@ export interface Membership {
     /** The last paid day has passed, so nothing can be edited. */
     lapsed: boolean;
     status: PageState;
+    /** The platform has approved it, so the owner can publish it and take it down. */
+    checked: boolean;
+    /** Something it approved has changed since, and is being looked at again. */
+    rechecking: boolean;
+    /** Why it was sent back. Empty once the owner sends it again. */
+    checkNote: string;
   };
 }
 
@@ -30,11 +36,10 @@ interface Row {
   role: Role;
   is_pharmacist: boolean;
   display_name: string;
-  pharmacies: {
+  pharmacies: PageRow & {
     id: string;
     slug: string;
-    published_at: string | null;
-    suspended_at: string | null;
+    check_note: string;
     plans: PlanRow;
     store_profiles: { store_name: string };
   };
@@ -57,7 +62,7 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
   if (!user) return [];
   const { data, error } = await (await serverClient())
     .from('members')
-    .select('role, is_pharmacist, display_name, pharmacies!inner(id, slug, published_at, suspended_at, plans!inner(tier, paid_until), store_profiles!inner(store_name))')
+    .select('role, is_pharmacist, display_name, pharmacies!inner(id, slug, published_at, suspended_at, checked_at, sent_at, check_note, plans!inner(tier, paid_until), store_profiles!inner(store_name))')
     // Owners can also see their colleagues, and admins can see everyone.
     .eq('user_id', user.id)
     .overrideTypes<Row[], { merge: false }>();
@@ -75,11 +80,21 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
         tier: p.plans.tier,
         paidUntil: paidUntil(p.plans),
         lapsed: hasEnded(p.plans),
-        status: pageState(p.published_at, p.suspended_at, p.plans),
+        status: pageState(p, p.plans),
+        checked: p.checked_at !== null,
+        rechecking: p.checked_at !== null && p.sent_at !== null,
+        checkNote: p.check_note,
       },
     }))
     .sort((a, b) => a.pharmacy.storeName.localeCompare(b.pharmacy.storeName));
 });
+
+/** Names of the pharmacies that invited this person and are still waiting for them. */
+export async function getInvitedTo(): Promise<string[]> {
+  const { data, error } = await (await serverClient()).rpc('my_invitations');
+  if (error) throw new Error(`Could not read your invitations: ${error.message}`);
+  return (data as { store_name: string }[]).map((i) => i.store_name);
+}
 
 /** Null when there is no such pharmacy or this person doesn't work there. The two look the same on purpose. */
 export const getMembership = async (slug: string) => (await getMemberships()).find((m) => m.pharmacy.slug === slug) ?? null;

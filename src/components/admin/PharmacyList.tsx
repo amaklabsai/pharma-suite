@@ -3,21 +3,22 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { PageStatus } from '@/components/account/PageStatus';
-import { Empty, Field, Segmented } from '@/components/ui';
+import { Empty, Field, Segmented, Status } from '@/components/ui';
 import type { AdminRow } from '@/lib/admin';
 import { TIER_LABELS, countLabel, formatDateIN } from '@/lib/compliance';
 import { usePaged } from '@/lib/use-paged';
 
-type Filter = 'all' | 'renew' | 'live' | 'draft' | 'suspended';
+type Filter = 'all' | 'check' | 'renew' | 'live' | 'draft' | 'suspended';
 
 /** Long enough to phone the owner and collect a payment. */
 const RENEW_WITHIN_DAYS = 14;
 
 const FILTERS: { value: Filter; label: string; test: (r: AdminRow) => boolean }[] = [
   { value: 'all', label: 'All', test: () => true },
+  { value: 'check', label: 'To check', test: (r) => r.toCheck },
   { value: 'renew', label: 'Renewal due', test: (r) => r.daysLeft === null || r.daysLeft <= RENEW_WITHIN_DAYS },
   { value: 'live', label: 'Live', test: (r) => r.page === 'live' },
-  { value: 'draft', label: 'Draft', test: (r) => r.page === 'draft' },
+  { value: 'draft', label: 'Draft', test: (r) => r.page === 'draft' || r.page === 'waiting' },
   { value: 'suspended', label: 'Taken down', test: (r) => r.page === 'suspended' },
 ];
 
@@ -75,7 +76,10 @@ export function PharmacyList({ rows }: { rows: AdminRow[] }) {
                     <span className="block text-[1.0625rem] font-semibold group-hover:underline">{r.storeName}</span>
                     <span className="block text-muted">{owner(r)}</span>
                   </span>
-                  <PageStatus status={r.page} className="text-[0.9375rem]" />
+                  <span className="flex flex-col items-start text-[0.9375rem]">
+                    <PageStatus status={r.page} />
+                    {r.toCheck && r.page !== 'waiting' && <Status tone="blue">Details changed, check again</Status>}
+                  </span>
                   <span className="flex flex-wrap gap-x-3 md:block md:text-right">
                     <span className="font-medium md:block">{TIER_LABELS[r.tier].name}</span>
                     <span className={r.daysLeft === null ? 'font-medium text-bad' : 'text-muted'}>{planText(r)}</span>

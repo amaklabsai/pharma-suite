@@ -16,6 +16,7 @@ export function EmailSignIn({ next }: { next: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  const starting = next === '/pharmacies/new';
   const codeField = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -71,8 +72,10 @@ export function EmailSignIn({ next }: { next: string }) {
   if (step === 'email') {
     return (
       <>
-        <h1 className="title">Sign in</h1>
-        <p className="mt-3 text-lg text-muted">For pharmacy owners and staff. We email you a code, so there is no password to remember.</p>
+        <h1 className="title">{starting ? 'Start with your email' : 'Sign in'}</h1>
+        <p className="mt-3 text-lg text-muted">
+          {starting ? 'We email you a code to type in here. You sign in the same way next time, so there is no password to remember.' : 'For pharmacy owners and staff. We email you a code, so there is no password to remember.'}
+        </p>
         <form
           key="email"
           noValidate
@@ -82,7 +85,7 @@ export function EmailSignIn({ next }: { next: string }) {
             void send();
           }}
         >
-          <Field label="Email" error={error} hint="Use the address your pharmacy was invited with.">
+          <Field label="Email" error={error} hint={starting ? undefined : 'Use the address you started with, or the one that was invited.'}>
             {(p) => (
               <input
                 {...p}

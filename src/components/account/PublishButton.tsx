@@ -6,22 +6,34 @@ import { Note, useToast } from '@/components/ui';
 import { databaseMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
 
-/** The database checks the missing details again before it publishes. */
-export function PublishButton({ pharmacyId, live }: { pharmacyId: string; live: boolean }) {
+const ACTIONS = {
+  send: { call: 'send_for_check', label: 'Send for checking', done: 'Sent for checking', confirm: '' },
+  publish: { call: 'publish_pharmacy', label: 'Publish the page', done: 'Page published', confirm: '' },
+  unpublish: {
+    call: 'unpublish_pharmacy',
+    label: 'Take the page offline',
+    done: 'Page taken offline',
+    confirm: 'Take the page offline? Customers stop seeing it at once. You can publish it again.',
+  },
+};
+
+/** The database checks the missing details again, and that the pharmacy was checked, before it publishes. */
+export function PublishButton({ pharmacyId, action }: { pharmacyId: string; action: keyof typeof ACTIONS }) {
   const router = useRouter();
   const toast = useToast();
   const [refreshing, startRefresh] = useTransition();
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
+  const { call, label, done, confirm } = ACTIONS[action];
 
   const press = async () => {
-    if (live && !window.confirm('Take the page offline? Customers stop seeing it at once. You can publish it again.')) return;
+    if (confirm && !window.confirm(confirm)) return;
     setWorking(true);
     setProblem('');
-    const { error } = await browserClient().rpc(live ? 'unpublish_pharmacy' : 'publish_pharmacy', { p_pharmacy: pharmacyId });
+    const { error } = await browserClient().rpc(call, { p_pharmacy: pharmacyId });
     setWorking(false);
     if (error) return setProblem(databaseMessage(error));
-    toast(live ? 'Page taken offline' : 'Page published');
+    toast(done);
     startRefresh(() => router.refresh());
   };
 
@@ -32,8 +44,8 @@ export function PublishButton({ pharmacyId, live }: { pharmacyId: string; live: 
           {problem}
         </Note>
       )}
-      <button type="button" className={live ? 'btn btn-soft' : 'btn btn-primary'} disabled={working || refreshing} onClick={() => void press()}>
-        {live ? 'Take the page offline' : 'Publish the page'}
+      <button type="button" className={action === 'unpublish' ? 'btn btn-soft' : 'btn btn-primary'} disabled={working || refreshing} onClick={() => void press()}>
+        {label}
       </button>
     </div>
   );

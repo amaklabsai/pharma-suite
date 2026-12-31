@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { isPlatformAdmin, requireUser } from './access';
-import { indianDate, pageState, paidUntil, toIndianDate, type PageState, type PlanRow } from './plan-dates';
+import { indianDate, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
 
@@ -23,17 +23,17 @@ export interface AdminRow {
   /** Null once the last paid day has passed. Infinity for a free plan. */
   daysLeft: number | null;
   page: PageState;
+  /** New, or its licence has changed since it was approved. */
+  toCheck: boolean;
   /** Names of the owners who have joined. */
   owners: string[];
   /** Emails of owners invited but not joined yet. */
   invited: string[];
 }
 
-interface Row {
+interface Row extends PageRow {
   id: string;
   slug: string;
-  published_at: string | null;
-  suspended_at: string | null;
   plans: PlanRow;
   store_profiles: { store_name: string; revenue_district: string };
   members: { display_name: string }[];
@@ -49,23 +49,28 @@ const daysLeft = (plan: PlanRow) => {
   return days < 0 ? null : days;
 };
 
+/** One that was taken down waits until it is restored. */
+const toCheck = (p: PageRow) => p.sent_at !== null && p.suspended_at === null;
+
+/** Those waiting to be checked come first, the longest wait at the top. Then the newest. */
 export async function listPharmacies(): Promise<{ rows: AdminRow[]; total: number }> {
   const { data, count, error } = await (await serverClient())
     .from('pharmacies')
     .select(
-      'id, slug, published_at, suspended_at, plans!inner(tier, paid_until), store_profiles!inner(store_name, revenue_district), members(display_name), invitations(email)',
+      'id, slug, published_at, suspended_at, checked_at, sent_at, plans!inner(tier, paid_until), store_profiles!inner(store_name, revenue_district), members(display_name), invitations(email)',
       { count: 'exact' }
     )
     .eq('members.role', 'owner')
     .eq('invitations.role', 'owner')
     .is('invitations.accepted_at', null)
+    .order('sent_at', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(LIMIT)
     .overrideTypes<Row[], { merge: false }>();
   if (error) throw new Error(`Could not read the pharmacies: ${error.message}`);
   return {
     total: count ?? data.length,
-    rows: data.map((p) => ({
+    rows: [...data.filter(toCheck), ...data.filter((p) => !toCheck(p))].map((p) => ({
       id: p.id,
       slug: p.slug,
       storeName: p.store_profiles.store_name,
@@ -73,19 +78,19 @@ export async function listPharmacies(): Promise<{ rows: AdminRow[]; total: numbe
       tier: p.plans.tier,
       paidUntil: paidUntil(p.plans),
       daysLeft: daysLeft(p.plans),
-      page: pageState(p.published_at, p.suspended_at, p.plans),
+      page: pageState(p, p.plans),
+      toCheck: toCheck(p),
       owners: p.members.map((m) => m.display_name),
       invited: p.invitations.map((i) => i.email),
     })),
   };
 }
 
-interface Detail {
+interface Detail extends PageRow {
   id: string;
   slug: string;
   created_at: string;
-  published_at: string | null;
-  suspended_at: string | null;
+  check_note: string;
   plans: PlanRow;
   store_profiles: {
     store_name: string;
@@ -106,7 +111,7 @@ export async function getPharmacy(slug: string) {
   const { data, error } = await (await serverClient())
     .from('pharmacies')
     .select(
-      `id, slug, created_at, published_at, suspended_at, plans!inner(tier, paid_until),
+      `id, slug, created_at, published_at, suspended_at, checked_at, sent_at, check_note, plans!inner(tier, paid_until),
        store_profiles!inner(store_name, licence_title, form_20_number, form_21_number, licence_holder_name, licensing_authority, premises_address, revenue_district, phone, email),
        pharmacists!inner(full_name, registration_number, registration_valid_upto)`
     )
@@ -115,7 +120,7 @@ export async function getPharmacy(slug: string) {
     .overrideTypes<Detail, { merge: false }>();
   if (error) throw new Error(`Could not read this pharmacy: ${error.message}`);
   if (!data) return null;
-  return { ...data, daysLeft: daysLeft(data.plans), page: pageState(data.published_at, data.suspended_at, data.plans) };
+  return { ...data, daysLeft: daysLeft(data.plans), page: pageState(data, data.plans), toCheck: toCheck(data) };
 }
 
 export interface HistoryEntry {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Check } from '@phosphor-icons/react';
 import { Segmented } from '@/components/ui';
 import { askHref } from '@/lib/business';
@@ -33,7 +34,7 @@ export function Plans() {
       <ul className="mt-8 divide-y divide-line border-y border-line">
         {PLANS.map((p) => {
           const { name } = TIER_LABELS[p.tier];
-          const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy${p.month > 0 ? `, paid ${paid === 'year' ? 'yearly' : 'monthly'}` : ''}.`);
+          const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy, paid ${paid === 'year' ? 'yearly' : 'monthly'}.`);
           return (
             <li key={p.tier} className="grid gap-x-12 gap-y-6 py-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,0.75fr)]">
               <div>
@@ -58,10 +59,16 @@ export function Plans() {
                     {paid === 'year' ? `${rupees(p.month * 12 - p.year)} less than paying monthly` : `${rupees(p.year)} if you pay yearly`}
                   </p>
                 )}
-                {ask && (
-                  <a href={ask} className="btn btn-soft mt-5">
-                    Ask about {name}
-                  </a>
+                {p.month === 0 ? (
+                  <Link href="/pharmacies/new" className="btn btn-primary mt-5">
+                    Start free
+                  </Link>
+                ) : (
+                  ask && (
+                    <a href={ask} className="btn btn-soft mt-5">
+                      Ask about {name}
+                    </a>
+                  )
                 )}
               </div>
             </li>

@@ -12,10 +12,10 @@ import { DraftStores } from './DraftStores';
 import { Plans } from './Plans';
 
 const STEPS = [
-  ['Ask us for a page', 'We create it and invite you by email. You sign in with a code, so there is no password to remember.'],
+  ['Start free', 'Enter your email and type in the code we send you. There is no password to remember.'],
   ['Copy your details from the licence', 'Anything you leave blank shows as “Not provided”. We never fill it in for you.'],
   ['Import your stock each week', 'Use a CSV file from your billing software, or add medicines by hand. Someone at the store confirms the list by name.'],
-  ['Publish it', 'You can publish once nothing important is missing, and take the page down again whenever you like.'],
+  ['Send it for checking', 'We look at the licence details before a page first goes live. After that you can take it down and put it back whenever you like.'],
 ];
 
 const QUESTIONS = [
@@ -25,7 +25,7 @@ const QUESTIONS = [
   ],
   [
     'Will it keep my licence safe?',
-    'Nobody can promise that. Your page shows what you enter, and keeping it correct is up to you. We are a private service, not linked to or approved by the FSDA.',
+    'Nobody can promise that. Your page shows what you enter, and keeping it correct is up to you. We look at the licence details before a page first goes live, but we are a private service, not linked to or approved by the FSDA.',
   ],
   [
     'Which stock file can I use?',
@@ -45,7 +45,7 @@ const SHELF = SEED_MEDICINES.filter((m) => !needsPrescription(m.scheduleClass) &
 const linkStyle = 'rounded-[10px] px-3 py-2.5 font-medium text-white/90 transition-colors hover:text-white';
 
 export function Home() {
-  const ask = askHref('Hello, I would like a page for my pharmacy.');
+  const ask = askHref('Hello, I have a question about a page for my pharmacy.');
   const { name, whatsapp, phone, email, hours } = BUSINESS;
 
   return (
@@ -88,15 +88,9 @@ export function Home() {
                 A public page for pharmacies in Uttar Pradesh. Customers can check who you are and what you have before they visit. Free to start.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                {ask ? (
-                  <a href={ask} className="btn bg-white text-ink hover:bg-[#e9ebef]">
-                    {whatsapp ? 'Ask us on WhatsApp' : 'Ask for your page'}
-                  </a>
-                ) : (
-                  <Link href="/start" className="btn bg-white text-ink hover:bg-[#e9ebef]">
-                    Try it with your store’s name
-                  </Link>
-                )}
+                <Link href="/pharmacies/new" className="btn bg-white text-ink hover:bg-[#e9ebef]">
+                  Start free
+                </Link>
                 <Link href={`/site/${SAMPLE_SLUG}`} className="btn bg-white/12 text-white hover:bg-white/20">
                   See a sample
                 </Link>
@@ -194,10 +188,17 @@ export function Home() {
             <div className="wrap grid items-end gap-x-20 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
               <div>
                 <h2 className="display">Get your pharmacy’s page</h2>
-                <p className="mt-4 max-w-[34em] text-lg text-white/90">Tell us your store’s name and district. We create the page and invite you to fill it in.</p>
-                <a href={ask} className="btn mt-7 bg-white text-ink hover:bg-[#e9ebef]">
-                  {whatsapp ? 'Ask us on WhatsApp' : 'Ask for your page'}
-                </a>
+                <p className="mt-4 max-w-[34em] text-lg text-white/90">Start on your own with your licence and a stock file. If you get stuck or have a question, ask us.</p>
+                <div className="mt-7 flex flex-wrap gap-3">
+                  <Link href="/pharmacies/new" className="btn bg-white text-ink hover:bg-[#e9ebef]">
+                    Start free
+                  </Link>
+                  {whatsapp && (
+                    <a href={ask} className="btn bg-white/12 text-white hover:bg-white/20">
+                      Ask us on WhatsApp
+                    </a>
+                  )}
+                </div>
               </div>
               <dl className="space-y-3 text-lg">
                 {phone && (

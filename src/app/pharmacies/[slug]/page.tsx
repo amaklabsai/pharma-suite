@@ -28,7 +28,8 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
   const gaps = missingDetails(details.store, details.pharmacist, details.medicineCount);
   const title = {
     live: 'Your page is live',
-    draft: gaps.length > 0 ? `${countLabel(gaps.length, 'detail')} to add before publishing` : 'Ready to publish',
+    draft: gaps.length > 0 ? `${countLabel(gaps.length, 'detail')} to add before publishing` : p.checkNote ? 'Something to correct' : p.checked ? 'Ready to publish' : 'Ready to be checked',
+    waiting: 'Your pharmacy is being checked',
     suspended: 'Your page was taken down',
     unpaid: 'Your page is hidden',
   }[p.status];
@@ -42,6 +43,23 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
           <p>Customers can’t see the page until the platform restores it.</p>
         </Note>
       )}
+      {p.checkNote && (
+        <Note tone="bad" className="mt-6">
+          <p>We checked the pharmacy and sent it back: {p.checkNote}</p>
+          <p>Correct it, then send it again.</p>
+        </Note>
+      )}
+      {p.status === 'waiting' && (
+        <p className="mt-3 max-w-[60ch] text-lg text-muted">
+          We look at the licence details, then put the page live. Come back here to see the result. You can keep editing: if you change the name, licence or address, we check
+          the new details.
+        </p>
+      )}
+      {p.rechecking && (
+        <Note tone="blue" className="mt-6">
+          You changed the name, licence or address, so we are checking the new details.{p.status === 'live' && ' The page stays up meanwhile.'}
+        </Note>
+      )}
       {p.lapsed && (
         <Note tone="bad" className="mt-6">
           The plan ended on {formatDateIN(p.paidUntil)}. Stock and details can’t be edited until it is renewed or moved to Starter, which is free.
@@ -49,8 +67,13 @@ export default async function PharmacyPage({ params }: { params: Promise<{ slug:
         </Note>
       )}
       <SetupList slug={p.slug} tier={p.tier} details={details} gaps={gaps} waiting={waiting} />
-      {role === 'owner' && p.status === 'draft' && gaps.length === 0 && !p.lapsed && <PublishButton pharmacyId={p.id} live={false} />}
-      {role === 'owner' && p.status === 'live' && <PublishButton pharmacyId={p.id} live />}
+      {role === 'owner' && p.status === 'draft' && gaps.length === 0 && !p.lapsed && (
+        <>
+          {!p.checked && <p className="mt-3 max-w-[60ch] text-lg text-muted">We look at the licence details before a page first goes live. After that you publish it and take it down yourself.</p>}
+          <PublishButton pharmacyId={p.id} action={p.checked ? 'publish' : 'send'} />
+        </>
+      )}
+      {role === 'owner' && p.status === 'live' && <PublishButton pharmacyId={p.id} action="unpublish" />}
 
       <Facts
         className="mt-10 border-y border-line"

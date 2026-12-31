@@ -4,14 +4,15 @@ import { redirect } from 'next/navigation';
 import { JoinPharmacy } from '@/components/account/JoinPharmacy';
 import { PageStatus } from '@/components/account/PageStatus';
 import { Note } from '@/components/ui';
-import { getMemberships, isPlatformAdmin, requireUser } from '@/lib/access';
+import { getInvitedTo, getMemberships, isPlatformAdmin, requireUser } from '@/lib/access';
 
 export const metadata: Metadata = { title: 'Your pharmacies' };
 
 export default async function PharmaciesPage() {
   const user = await requireUser('/pharmacies');
-  const [memberships, admin] = await Promise.all([getMemberships(), isPlatformAdmin()]);
-  if (admin && memberships.length === 0) redirect('/admin');
+  const [memberships, invitedTo, admin] = await Promise.all([getMemberships(), getInvitedTo(), isPlatformAdmin()]);
+  const stores = new Intl.ListFormat('en-IN').format(invitedTo);
+  if (memberships.length === 0 && invitedTo.length === 0) redirect(admin ? '/admin' : '/pharmacies/new');
 
   return (
     <>
@@ -25,15 +26,21 @@ export default async function PharmaciesPage() {
       )}
       {memberships.length === 0 ? (
         <div className="max-w-md">
-          <h1 className="title">Join your pharmacy</h1>
-          <p className="mt-3 text-lg text-muted [overflow-wrap:anywhere]">
-            You are signed in as {user.email}. If a pharmacy invited this address, you can join it now.
-          </p>
-          <JoinPharmacy email={user.email} />
+          <h1 className="title [overflow-wrap:anywhere]">Join {stores}</h1>
+          <p className="mt-3 text-lg text-muted [overflow-wrap:anywhere]">You are signed in as {user.email}, the address that was invited.</p>
+          <div className="mt-7">
+            <JoinPharmacy />
+          </div>
         </div>
       ) : (
         <>
           <h1 className="title">Your pharmacies</h1>
+          {invitedTo.length > 0 && (
+            <div className="mt-6 rounded-panel bg-tint p-6">
+              <h2 className="heading [overflow-wrap:anywhere]">{stores} invited you</h2>
+              <JoinPharmacy knownName={memberships[0].name} />
+            </div>
+          )}
           <ul className="mt-6 divide-y divide-line border-y border-line">
             {memberships.map(({ role, pharmacy: p }) => (
               <li key={p.id}>
@@ -47,7 +54,9 @@ export default async function PharmaciesPage() {
               </li>
             ))}
           </ul>
-          <JoinPharmacy email={user.email} knownName={memberships[0].name} />
+          <Link href="/pharmacies/new" className="btn btn-soft mt-8">
+            Add another pharmacy
+          </Link>
         </>
       )}
     </>
