@@ -3,14 +3,16 @@ import Link from 'next/link';
 import { PageStatus } from '@/components/account/PageStatus';
 import { People } from '@/components/account/People';
 import { CheckForm } from '@/components/admin/CheckForm';
+import { OwnAddress } from '@/components/admin/OwnAddress';
 import { PlanForm } from '@/components/admin/PlanForm';
 import { TakeDown } from '@/components/admin/TakeDown';
 import { Facts, Note } from '@/components/ui';
 import { getPeople, getTakeDownReason } from '@/lib/access';
 import { getHistory, getPharmacy, requireAdmin } from '@/lib/admin';
+import { ownUrl } from '@/lib/business';
 import { formatDateIN } from '@/lib/compliance';
 import { NOT_PROVIDED } from '@/lib/disclosures';
-import { indianDate, paidUntil, toIndianDate } from '@/lib/plan-dates';
+import { coversOwnAddress, indianDate, paidUntil, toIndianDate } from '@/lib/plan-dates';
 
 export const metadata: Metadata = { title: 'Manage a pharmacy' };
 
@@ -119,6 +121,8 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
           today={indianDate()}
         />
       </section>
+
+      <OwnAddress pharmacyId={p.id} url={ownUrl(p.slug)} on={p.own_address} included={coversOwnAddress(p.plans)} live={p.page === 'live'} />
 
       <People pharmacyId={p.id} storeName={s.store_name} me={user.id} viewer="admin" people={people} invitations={invitations} />
 

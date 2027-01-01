@@ -32,6 +32,9 @@ export const paidUntil = ({ tier, paid_until }: PlanRow) => (tier === 'starter' 
 
 export const hasEnded = (plan: PlanRow, graceDays = 0) => paidUntil(plan) !== '' && paidUntil(plan) < indianDate(-graceDays);
 
+/** The plan covers an address of the pharmacy's own. Same rule as open_forms() in the database. */
+export const coversOwnAddress = (plan: PlanRow) => plan.tier !== 'starter' && !hasEnded(plan);
+
 /** A pharmacy's dates as the database keeps them. */
 export interface PageRow {
   published_at: string | null;

@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
-import { hasEnded, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
+import { coversOwnAddress, hasEnded, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { supabaseConfig } from './supabase/config';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -29,6 +29,8 @@ export interface Membership {
     rechecking: boolean;
     /** Why it was sent back. Empty once the owner sends it again. */
     checkNote: string;
+    /** Its page also opens at its own short address, when it is live. */
+    ownAddress: boolean;
   };
 }
 
@@ -40,6 +42,7 @@ interface Row {
     id: string;
     slug: string;
     check_note: string;
+    own_address: boolean;
     plans: PlanRow;
     store_profiles: { store_name: string };
   };
@@ -62,7 +65,7 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
   if (!user) return [];
   const { data, error } = await (await serverClient())
     .from('members')
-    .select('role, is_pharmacist, display_name, pharmacies!inner(id, slug, published_at, suspended_at, checked_at, sent_at, check_note, plans!inner(tier, paid_until), store_profiles!inner(store_name))')
+    .select('role, is_pharmacist, display_name, pharmacies!inner(id, slug, published_at, suspended_at, checked_at, sent_at, check_note, own_address, plans!inner(tier, paid_until), store_profiles!inner(store_name))')
     // Owners can also see their colleagues, and admins can see everyone.
     .eq('user_id', user.id)
     .overrideTypes<Row[], { merge: false }>();
@@ -84,6 +87,7 @@ export const getMemberships = cache(async (): Promise<Membership[]> => {
         checked: p.checked_at !== null,
         rechecking: p.checked_at !== null && p.sent_at !== null,
         checkNote: p.check_note,
+        ownAddress: p.own_address && coversOwnAddress(p.plans),
       },
     }))
     .sort((a, b) => a.pharmacy.storeName.localeCompare(b.pharmacy.storeName));

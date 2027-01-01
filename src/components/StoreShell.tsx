@@ -8,9 +8,10 @@ import { StoreLink } from './StoreLink';
 import { PublicFooter } from './public/PublicFooter';
 import { PublicHeader } from './public/PublicHeader';
 
-export function StoreShell({ slug, live, children }: { slug: string; live: LivePharmacy | null; children: React.ReactNode }) {
+/** `own`: opened at the pharmacy's own short address. */
+export function StoreShell({ slug, own, live, children }: { slug: string; own: boolean; live: LivePharmacy | null; children: React.ReactNode }) {
   return (
-    <AppProvider key={slug} slug={slug} live={live}>
+    <AppProvider key={slug} slug={slug} own={own} live={live}>
       <Frame>{children}</Frame>
     </AppProvider>
   );

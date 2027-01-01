@@ -6,6 +6,7 @@ import { decodeFile, guessColumns, isOurs, matchedBefore, readTable } from '../.
 import { validateMedicineItem } from '../../src/lib/compliance.ts';
 import { brandWithStrength, fillFrom, h1Salt, readMedicineList, readSalts, shortForm } from '../../src/lib/medicine-list.ts';
 import { TERMS, TERMS_VERSION, registerCsv } from '../../src/lib/medicine-terms.ts';
+import { RESERVED_SLUGS } from '../../src/lib/slug.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
 import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
@@ -313,12 +314,12 @@ test('customers can’t flood a pharmacy', async () => {
   for (const who of [null, U.ownerA, U.admin]) await refused(db.as(who, 'select private.delete_old_details()'), DENIED);
 
   const open = async (slug) => (await rows(null, 'select public.open_forms($1) o', [slug]))[0].o;
-  assert.deepEqual(await open('STORE-E'), { questions: true, delivery: true });
+  assert.deepEqual(await open('STORE-E'), { questions: true, delivery: true, own_address: false });
   await setPaid(E, -1);
-  assert.deepEqual(await open('store-e'), { questions: false, delivery: false }, 'an ended plan closes them while the page is up');
+  assert.deepEqual(await open('store-e'), { questions: false, delivery: false, own_address: false }, 'an ended plan closes them while the page is up');
   await setPaid(E, 30, 'growth');
-  assert.deepEqual(await open('store-e'), { questions: true, delivery: false });
-  assert.deepEqual(await open('nobody'), { questions: false, delivery: false });
+  assert.deepEqual(await open('store-e'), { questions: true, delivery: false, own_address: false });
+  assert.deepEqual(await open('nobody'), { questions: false, delivery: false, own_address: false });
 });
 
 test('approval needs the pharmacist, the prescription and every check', async () => {
@@ -432,6 +433,43 @@ test('an admin can take a page down, and the owner cannot undo it', async () => 
   assert.equal(await live(), 1);
 });
 
+test('only an admin gives a pharmacy its own address, and it works while a paid plan and the page last', async () => {
+  const set = (who, on, id = A) => db.as(who, 'select public.admin_set_own_address($1, $2)', [id, on]);
+  const opens = async () => (await rows(null, `select public.open_forms('store-a') o`))[0].o.own_address;
+  const was = (await db.system('select tier, paid_until::text paid from public.plans where pharmacy_id = $1', [A])).rows[0];
+  for (const who of [U.ownerA, U.staffA, U.stranger]) await refused(set(who, true), /platform admin/);
+  await refused(set(null, true), DENIED);
+  for (const who of [U.ownerA, U.admin]) await refused(db.as(who, 'update public.pharmacies set own_address = true'), DENIED);
+  await refused(db.as(null, 'select own_address from public.pharmacies'), DENIED);
+
+  await setPaid(A, 30, 'starter');
+  await refused(set(U.admin, true), /Growth and Pro/);
+  await setPaid(A, -1, 'growth');
+  await refused(set(U.admin, true), /Growth and Pro/);
+  await setPaid(A, 0, 'growth');
+  assert.equal(await opens(), false);
+  await set(U.admin, true);
+  await set(U.admin, true);
+  assert.equal(await opens(), true, 'the last paid day still counts');
+  const logged = () => rows(U.ownerA, `select summary from public.activity_log where pharmacy_id = $1 and action = 'OWN_ADDRESS'`, [A]);
+  assert.equal((await logged()).length, 1, 'switching it on twice is one entry, which the owner can read');
+
+  await setPaid(A, -1, 'growth');
+  assert.equal(await opens(), false, 'it stops with the plan, though the page stays up');
+  await setPaid(A, 30, 'starter');
+  assert.equal(await opens(), false);
+  await setPaid(A, 30, 'pro');
+  assert.equal(await opens(), true, 'and comes back with it');
+  await db.as(U.admin, `select public.admin_set_suspended($1, true, 'Test')`, [A]);
+  assert.equal(await opens(), false);
+  await db.as(U.admin, `select public.admin_set_suspended($1, false, 'Test')`, [A]);
+  await setPaid(A, -1, 'pro');
+  await set(U.admin, false);
+  assert.equal((await logged()).length, 2, 'it can be switched off after the plan has ended');
+  await db.system('update public.plans set tier = $2, paid_until = $3 where pharmacy_id = $1', [A, was.tier, was.paid]);
+  assert.equal(await opens(), false);
+});
+
 test('anyone with an emailed code can start a free pharmacy, up to 3', async () => {
   const start = (who, slug, name = 'New Store', me = 'Nita', method) =>
     db.as(who, 'select public.start_pharmacy($1, $2, $3) id', [slug, name, me], method).then((r) => r.rows[0].id);
@@ -440,7 +478,7 @@ test('anyone with an emailed code can start a free pharmacy, up to 3', async () 
   await refused(start(U.stranger, 'mine', 'X', ' '), /Enter your name/);
   await refused(start(U.stranger, 'mine', ' '), /store_name/);
   await refused(start(U.stranger, 'store-a'), /pharmacies_slug_key/);
-  for (const slug of ['new', 'dawaready', 'admin', 'medicine-list']) await refused(start(U.stranger, slug), /slug_reserved/);
+  for (const slug of RESERVED_SLUGS) await refused(start(U.stranger, slug), /slug_reserved/);
   assert.equal((await rows(U.stranger, 'select 1 from public.pharmacies')).length, 0, 'a refusal leaves nothing half made');
 
   const id = await start(U.stranger, ' Mine-1 ');
@@ -539,7 +577,7 @@ test('nothing else is open: every table has row rules, and only the listed funct
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
   assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
-  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'accept_medicine_terms', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
+  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'accept_medicine_terms', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_own_address', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
     'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'suggest_medicines', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');

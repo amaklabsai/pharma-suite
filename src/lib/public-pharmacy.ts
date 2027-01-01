@@ -15,6 +15,8 @@ export interface PublicPharmacy {
   pharmacist: PharmacistProfile;
   /** Which forms the database accepts now. They close when a plan ends, though the page stays up for a while. */
   open: { questions: boolean; delivery: boolean };
+  /** It may open at its own short address now. */
+  ownAddress: boolean;
 }
 
 interface Found {
@@ -44,10 +46,12 @@ export const getPublicPharmacy = cache(async (slug: string): Promise<PublicPharm
 
   const { store_profiles: s, pharmacists: p } = data;
   const photoPath = String(p.photo_path);
+  const now = forms.data as (PublicPharmacy['open'] & { own_address?: boolean }) | null;
   return {
     slug,
     tier: data.plans.tier,
-    open: (forms.data as PublicPharmacy['open'] | null) ?? { questions: false, delivery: false },
+    open: { questions: now?.questions ?? false, delivery: now?.delivery ?? false },
+    ownAddress: now?.own_address ?? false,
     store: {
       ...(fromRow(s, STORE_COLUMNS) as unknown as StoreDetails),
       id: data.id,

@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Note } from '@/components/ui';
 import { getTakeDownReason, type Membership } from '@/lib/access';
-import { publicUrl } from '@/lib/business';
+import { ownUrl, publicUrl } from '@/lib/business';
 import { countLabel, formatDateIN } from '@/lib/compliance';
 import { PublishButton } from './PublishButton';
 
@@ -47,8 +47,8 @@ export async function PagePanel({ membership: { pharmacy: p, role }, missing, al
             {p.status === 'live' && (
               <p>
                 Customers see it at{' '}
-                <Link href={`/site/${p.slug}`} className="link">
-                  {publicUrl(p.slug).replace('https://', '')}
+                <Link href={p.ownAddress ? ownUrl(p.slug) : `/site/${p.slug}`} className="link">
+                  {(p.ownAddress ? ownUrl : publicUrl)(p.slug).replace(/^https?:\/\//, '')}
                 </Link>
                 .
               </p>

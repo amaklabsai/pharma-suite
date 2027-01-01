@@ -23,6 +23,7 @@ import {
   startingSnapshot,
 } from '@/lib/data/adapter';
 import { DATA_MODE_EVENT, getDataMode } from '@/lib/data/data-mode';
+import { APP_URL } from '@/lib/business';
 import { hasTier } from '@/lib/compliance';
 import { NO_CHECKS, type NewInquiry, type NewOrder, type Sent } from '@/lib/customer-records';
 import { unpackStock, type PackedStock } from '@/lib/medicines';
@@ -98,7 +99,7 @@ async function online<T>(send: (forms: typeof import('@/lib/customer-forms')) =>
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ slug, live, children }: { slug: string; live: LivePharmacy | null; children: React.ReactNode }) {
+export function AppProvider({ slug, own, live, children }: { slug: string; own: boolean; live: LivePharmacy | null; children: React.ReactNode }) {
   const isSample = slug === SAMPLE_SLUG;
   const [state, setState] = useState<AppStateSnapshot>(() => ({
     ...startingSnapshot(slug),
@@ -154,8 +155,12 @@ export function AppProvider({ slug, live, children }: { slug: string; live: Live
   }, []);
 
   const path = useCallback(
-    (href: string) => `/site/${slug}${href === '/' ? '' : href.startsWith('/#') ? href.slice(1) : href}`,
-    [slug]
+    (href: string) => {
+      // The dashboard needs signing in, which works only on the main address.
+      if (own) return href.startsWith('/dashboard') ? `${APP_URL}/site/${slug}${href}` : href;
+      return `/site/${slug}${href === '/' ? '' : href.startsWith('/#') ? href.slice(1) : href}`;
+    },
+    [slug, own]
   );
 
   const setPackageTier = useCallback(

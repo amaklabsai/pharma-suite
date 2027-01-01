@@ -5,7 +5,7 @@ import { People } from '@/components/account/People';
 import { SectionTitle } from '@/components/SectionTitle';
 import { Facts } from '@/components/ui';
 import { getPeople } from '@/lib/access';
-import { publicUrl } from '@/lib/business';
+import { ownUrl, publicUrl } from '@/lib/business';
 import { TIER_LABELS, formatDateIN } from '@/lib/compliance';
 import { missingDetails } from '@/lib/disclosures';
 import { getDetails, openPharmacy } from '@/lib/pharmacy';
@@ -28,7 +28,8 @@ export default async function PeoplePage({ params }: { params: Promise<{ slug: s
         items={[
           ['Package', TIER_LABELS[p.tier].name],
           p.paidUntil ? ['Paid until', formatDateIN(p.paidUntil)] : ['Price', 'Free'],
-          ['Web address', publicUrl(p.slug).replace('https://', '')],
+          ...(p.ownAddress ? [['Your own address', ownUrl(p.slug).replace(/^https?:\/\//, '')] as [string, string]] : []),
+          [p.ownAddress ? 'Address on the QR sign' : 'Web address', publicUrl(p.slug).replace('https://', '')],
           ['Your role', role === 'owner' ? 'Owner' : 'Staff'],
         ]}
       />

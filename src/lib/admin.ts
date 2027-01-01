@@ -94,6 +94,7 @@ interface Detail extends PageRow {
   slug: string;
   created_at: string;
   check_note: string;
+  own_address: boolean;
   plans: PlanRow;
   store_profiles: {
     store_name: string;
@@ -114,7 +115,7 @@ export async function getPharmacy(slug: string) {
   const { data, error } = await (await serverClient())
     .from('pharmacies')
     .select(
-      `id, slug, created_at, published_at, suspended_at, checked_at, sent_at, check_note, plans!inner(tier, paid_until),
+      `id, slug, created_at, published_at, suspended_at, checked_at, sent_at, check_note, own_address, plans!inner(tier, paid_until),
        store_profiles!inner(store_name, licence_title, form_20_number, form_21_number, licence_holder_name, licensing_authority, premises_address, revenue_district, phone, email),
        pharmacists!inner(full_name, registration_number, registration_valid_upto)`
     )
