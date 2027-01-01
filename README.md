@@ -98,6 +98,14 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - `src/lib/plans.ts` holds what each plan includes, and the rules for prices, which the table repeats. List only what a published pharmacy can use today. Hospital prices work but aren't listed yet. Not built: public pages in Hindi. Add a pharmacy's own web address to Growth once the DNS records below are in place.
 - Nothing is sold online. An owner starts on Starter, which is free and never ends. For Growth and Pro they ask, and an admin sets the plan and its last paid day.
 
+### Search engines and shared links
+
+- Pages ask not to be listed unless they say otherwise (`robots` in `src/app/layout.tsx`). Only the home page does, and `src/app/sitemap.ts` lists the same pages. The sample must never be listed: its licence numbers are made up.
+- Before pharmacies' pages are listed, each needs one preferred address, because the same page can open at `/site/<address>` and at `<address>.dawaready.com`.
+- `src/app/page.tsx` also describes the business and its prices for search engines. Keep that to what the page shows.
+- `public/share.png` is the picture shown when the home page is shared. It repeats the heading, so draw it again if that changes.
+- `vercel.json` runs the app in Mumbai, next to the database.
+
 ### A pharmacy's own web address
 
 - `next.config.ts` opens `<address>.dawaready.com` as `/site/<address>`, for the public pages only. Everything else there leads to dawaready.com, so nobody signs in on a pharmacy's address, and the session cookie must never be shared with them.

@@ -7,7 +7,15 @@ import { getPublicPharmacy, getPublicStock } from '@/lib/public-pharmacy';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const live = await getPublicPharmacy((await params).slug);
-  return live ? { title: { template: `%s | ${live.store.storeName}`, default: live.store.storeName } } : {};
+  // The sample, a draft kept in someone's browser, or no pharmacy at all.
+  if (!live) return { description: 'A pharmacy’s medicine list with prices, its drug licence and its registered pharmacist.' };
+  const { storeName } = live.store;
+  return {
+    title: { template: `%s | ${storeName}`, default: storeName },
+    description: `Check which medicines ${storeName} has in stock, with prices, its drug licence and its pharmacist.`,
+    // What a shared link shows. Each page's own title goes with it.
+    openGraph: { type: 'website', siteName: storeName, locale: 'en_IN' },
+  };
 }
 
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
