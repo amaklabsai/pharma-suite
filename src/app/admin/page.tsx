@@ -24,6 +24,9 @@ export default async function AdminPage() {
       <Link href="/admin/medicine-list" className="btn btn-soft">
         Medicine list
       </Link>
+      <Link href="/admin/blog" className="btn btn-soft">
+        Blog CMS
+      </Link>
     </>
   );
   return (

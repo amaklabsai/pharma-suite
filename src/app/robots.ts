@@ -1,7 +1,31 @@
 import type { MetadataRoute } from 'next';
 import { BUSINESS } from '@/lib/business';
 
-/** Nothing is blocked here: a search engine has to open a page to see that it asks not to be listed. */
+const DISALLOWED_PATHS = ['/admin', '/signin', '/pharmacies'];
+
+const CRAWLERS = [
+  'Googlebot',
+  'Bingbot',
+  'GPTBot',
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'ClaudeBot',
+  'PerplexityBot',
+  '*',
+];
+
+/**
+ * Explicitly welcomes major search and AI search crawlers while keeping
+ * authenticated/private app routes out of crawls. /site/ stays crawlable so
+ * bots can read its noindex directive directly.
+ */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: { userAgent: '*', allow: '/' }, sitemap: `${BUSINESS.url}/sitemap.xml` };
+  return {
+    rules: CRAWLERS.map((userAgent) => ({
+      userAgent,
+      allow: '/',
+      disallow: DISALLOWED_PATHS,
+    })),
+    sitemap: `${BUSINESS.url}/sitemap.xml`,
+  };
 }

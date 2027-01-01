@@ -1,0 +1,37 @@
+# DawaReady
+
+> Free and paid web pages for Uttar Pradesh retail and hospital pharmacies to display their Form 20/21 drug licence, registered pharmacist, weekly medicine stock list, and printable bilingual counter QR sign.
+
+DawaReady (`https://dawaready.com`) is a private software service built for medical stores in Uttar Pradesh, India. It is not affiliated with, endorsed by, or approved by the Uttar Pradesh Food Safety and Drug Administration (FSDA) or any government authority. News reports cite UP FSDA circular `FSDA/OC/2026-27/3208` (effective 1 November 2026); the signed circular PDF is not publicly posted on `fsdaup.gov.in`, so pharmacies should confirm applicable requirements with their District Drug Inspector.
+
+## Main Pages
+
+- [Home](https://dawaready.com/): Overview of DawaReady, sample store preview, setup steps, Starter/Growth/Pro plans, FAQs, and contact details.
+- [Guides](https://dawaready.com/blog): Practical English and Hindi guides for Uttar Pradesh retail and hospital pharmacy owners on online disclosures, CSV stock lists, counter QR signs, and licence details.
+- [Privacy](https://dawaready.com/privacy): How DawaReady stores and protects account, store, and customer data (hosted in Mumbai).
+- [Medicine List Terms](https://dawaready.com/medicine-terms): Rules governing medicine stock listings, banned FDC exclusions, and price disclosures.
+- [Start Free](https://dawaready.com/pharmacies/new): Create a free Starter pharmacy page using email OTP sign-in.
+
+## Guides
+
+- [UP FSDA Pharmacy Website Requirements (2026)](https://dawaready.com/blog/up-fsda-pharmacy-website-requirements-2026): Breakdown of reported online disclosure expectations for Uttar Pradesh retail pharmacies, what to verify with your District Drug Inspector, and how to prepare.
+- [Free Online Page for a Medical Store in Uttar Pradesh](https://dawaready.com/blog/free-online-page-medical-store-uttar-pradesh): How a UP medical store can publish a free Starter page showing its drug licence, registered pharmacist, and weekly stock list without coding or app installs.
+- [Pharmacy Billing Counter QR Code Guide](https://dawaready.com/blog/pharmacy-billing-counter-qr-code-guide): How to print and place a bilingual Hindi and English counter QR standee that lets walk-in customers check store details and medicine stock on their phones.
+- [Weekly Medicine Stock List CSV Guide](https://dawaready.com/blog/weekly-medicine-stock-list-csv-guide): Step-by-step guide to exporting stock from pharmacy billing software, converting Excel to CSV, checking rows for errors, and publishing a dated weekly list.
+- [Form 20/21 Drug Licence and Pharmacist Display Guide](https://dawaready.com/blog/form-20-21-drug-licence-pharmacist-display-guide): What Form 20/21 licence and registered pharmacist details to display online clearly and non-promotionally under applicable Indian pharmacy rules.
+- [UP Medical Store Online Page Hindi Guide](https://dawaready.com/blog/up-medical-store-online-page-hindi-guide): सरल हिंदी गाइड — उत्तर प्रदेश के मेडिकल स्टोर के लिए ड्रग लाइसेंस (Form 20/21), रजिस्टर्ड फार्मासिस्ट, साप्ताहिक CSV स्टॉक लिस्ट और काउंटर QR कोड ऑनलाइन दिखाने का तरीका।
+
+## Key Facts
+
+- Audience: Retail medical stores and hospital pharmacies across Uttar Pradesh, India.
+- Pricing: Starter plan is free (₹0) and covers Form 20/21 licence details, registered pharmacist details, searchable weekly CSV stock list with last-checked date, update audit log, printable Hindi + English counter QR standee, and separate staff sign-ins. Optional Growth and Pro paid plans add customer questions/complaints and same-district delivery requests with pharmacist approval.
+- Payments: Customers do not pay on the DawaReady page; the pharmacy confirms payment and delivery directly.
+- Data storage: Hosted in a database in Mumbai, India. Customer questions are deleted after one year; orders and prescriptions are retained for five years where applicable.
+- Compliance stance: DawaReady is a private software provider. It never guarantees licence safety or inspection immunity, does not make disease-cure claims, and requires store owners to enter and verify their own licence and stock details.
+- Tenant pages: Sample and private pharmacy pages under `/site/` carry `noindex` meta tags so placeholder/sample licence numbers are not indexed by search engines.
+
+## Contact
+
+- Website: https://dawaready.com
+- Email: info@amaklabs.com
+- WhatsApp / Phone: +91 70658 24436
