@@ -6,7 +6,35 @@ import { getPublishedPostBySlug, getPublishedPosts } from '@/lib/blog/store';
 import type { BlogPost } from '@/lib/blog/types';
 import { BUSINESS, askHref } from '@/lib/business';
 import { formatDateIN } from '@/lib/compliance';
-import { blogPostSchema, safeJsonLd } from '@/lib/seo/schema';
+import { blogPostSchema, faqPageSchema, safeJsonLd } from '@/lib/seo/schema';
+
+/** Unique, non-cannibalizing Cluster → Pillar anchor text per guide slug. */
+const PILLAR_LINK_MAP: Record<string, { anchor: string; context: string }> = {
+  'up-fsda-pharmacy-website-requirements-2026': {
+    anchor: 'free UP pharmacy disclosure website & counter QR overview',
+    context: 'Ready to compare disclosure options side by side? Review our',
+  },
+  'free-online-page-medical-store-uttar-pradesh': {
+    anchor: 'DawaReady UP pharmacy Starter page checklist',
+    context: 'Want the full side-by-side comparison vs. paid agencies and marketplaces? See the',
+  },
+  'pharmacy-billing-counter-qr-code-guide': {
+    anchor: 'bilingual counter QR & free pharmacy page setup',
+    context: 'To publish your permanent store URL before printing your standee, start from the',
+  },
+  'weekly-medicine-stock-list-csv-guide': {
+    anchor: 'UP FSDA pharmacy website & weekly stock disclosure hub',
+    context: 'Need to connect your CSV workflow to a live disclosure page and QR standee? Visit the',
+  },
+  'form-20-21-drug-licence-pharmacist-display-guide': {
+    anchor: 'Form 20/21 licence & pharmacist online page builder',
+    context: 'When you are ready to display your verified licence and pharmacist details cleanly, open our',
+  },
+  'up-medical-store-online-page-hindi-guide': {
+    anchor: 'यूपी फ़ार्मेसी के लिए मुफ़्त FSDA वेबसाइट और काउंटर QR पेज',
+    context: 'सभी जानकारी, तुलना तालिका और योजनाएँ एक साथ देखने के लिए खोलें:',
+  },
+};
 
 export const dynamicParams = true;
 export const revalidate = 300;
@@ -84,9 +112,18 @@ export default async function BlogPostPage({
       : `Hello, I read "${post.title}" and have a question about a page for my pharmacy.`,
   );
 
+  const pageUrl = `${BUSINESS.url}/blog/${post.slug}`;
+  const pillarLink = PILLAR_LINK_MAP[post.slug] ?? {
+    anchor: 'free UP pharmacy disclosure page & counter QR',
+    context: isHindi ? 'पूरी जानकारी और तुलना के लिए देखें:' : 'Explore the complete setup checklist on our',
+  };
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(blogPostSchema(post)) }} />
+      {post.faqs.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqPageSchema(pageUrl, post.faqs)) }} />
+      )}
 
       <header className="relative z-20 bg-blue text-white">
         <div className="wrap flex min-h-16 items-center gap-1">
@@ -273,6 +310,15 @@ export default async function BlogPostPage({
                 {isHindi
                   ? 'अस्वीकरण: DawaReady एक निजी सॉफ्टवेयर सेवा है और यह UP FSDA या किसी सरकारी विभाग से जुड़ी नहीं है। कृपया लागू नियमों की पुष्टि अपने ज़िला ड्रग इंस्पेक्टर से करें।'
                   : 'Note: DawaReady is a private software service and is not affiliated with or approved by UP FSDA or any government body. Always confirm applicable disclosure requirements with your District Drug Inspector.'}
+              </p>
+
+              {/* Cluster -> Pillar internal link with unique anchor text */}
+              <p className="rounded-[12px] border border-blue/25 bg-blue-soft/40 px-5 py-4 text-[1rem] leading-relaxed text-ink">
+                {pillarLink.context}{' '}
+                <Link href="/free-fsda-website" className="font-semibold text-blue underline underline-offset-4 hover:text-ink">
+                  {pillarLink.anchor}
+                </Link>
+                .
               </p>
             </div>
 

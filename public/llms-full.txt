@@ -1,0 +1,92 @@
+# DawaReady — Complete LLM Knowledge File
+
+> **Entity:** DawaReady (by Amaklabs) · **Website:** https://dawaready.com · **Region:** Uttar Pradesh, India
+> **Last updated:** 2027-01-02 · **Languages:** English (`en-IN`) and Hindi (`hi-IN`)
+
+## Identity & Compliance Positioning
+
+DawaReady is a private multi-tenant software service that helps licensed retail medical stores and hospital pharmacies in Uttar Pradesh create a public disclosure website and printable bilingual (Hindi + English) billing-counter QR code sign.
+
+**Strict legal caveat:** DawaReady is NOT affiliated with, endorsed by, or approved by the Uttar Pradesh Food Safety and Drug Administration (FSDA) or any government department. News reports cite UP FSDA circular `FSDA/OC/2026-27/3208` (and `FSDA/26-27/838`), reported effective 1 November 2026. The signed circular PDF is not publicly posted on `fsdaup.gov.in`, so every pharmacy should confirm exact local expectations with its District Drug Inspector. No software can guarantee inspection outcomes or licence safety.
+
+## Key URLs
+
+- Homepage: https://dawaready.com/
+- Free FSDA Website & Counter QR (Pillar): https://dawaready.com/free-fsda-website
+- Guides Hub: https://dawaready.com/blog
+- Privacy Policy: https://dawaready.com/privacy
+- Medicine List Terms: https://dawaready.com/medicine-terms
+- Start Free (Email OTP): https://dawaready.com/pharmacies/new
+- Summary Index: https://dawaready.com/llms.txt
+- Sitemap: https://dawaready.com/sitemap.xml
+
+## Plans & Pricing (INR, per licensed store)
+
+- **Starter (Disclosure Core) — ₹0 (Free):** Form 20/21 licence bar, registered pharmacist display (plain ID photo per PPR 2015 Reg. 12.1), searchable weekly CSV medicine stock list with last-checked date, update audit log, separate staff sign-ins, printable bilingual Hindi + English A4 counter QR standee, toggleable hospital PTR/PTC columns, PvPI `1800-180-3024` & MANAS `1933` helplines, and zero third-party ad trackers.
+- **Growth — ₹999/month or ₹9,999/year:** Everything in Starter plus customer availability/callback inquiries with bilingual Hindi + English DPDP/SPDI consent notice, consent withdrawal, and Grievance Officer settings. Inquiries deleted after 1 year.
+- **Pro — ₹2,499/month or ₹24,999/year:** Everything in Growth plus same-district prescription-verified delivery requests (hard blocks on Schedule H1/X/NDPS and banned FDCs), pharmacist verification queue, GST cash memos, and 5-year prescription record retention.
+- **Payments:** Customers do NOT pay online on any DawaReady page; the pharmacy confirms payment and delivery directly.
+- **Hosting:** Mumbai, India (`ap-south-1`).
+
+## Frequently Asked Questions (UP Pharmacies)
+
+1. **Is DawaReady approved by or affiliated with UP FSDA?**
+   No. DawaReady is a private software service built for pharmacies in Uttar Pradesh, not affiliated with or approved by the UP FSDA or any government body. Confirm exact local expectations with your District Drug Inspector.
+2. **Is the Starter disclosure page really free?**
+   Yes. The Starter plan is ₹0 and covers Form 20/21 licence display, registered pharmacist details, searchable weekly CSV stock list with last-checked timestamp, update audit log, separate staff sign-ins, and printable Hindi + English counter QR standee.
+3. **Do I have to upload stock from a specific billing software?**
+   No. Any CSV file works — including exports from Marg ERP, Vyapar, Busy, or Excel saved as CSV (UTF-8). Every row is checked before saving so errors or flagged wording can be fixed prior to publishing.
+4. **Can customers pay online on my DawaReady page?**
+   No. DawaReady does not collect online payments from patients. Even on optional paid Growth or Pro plans, the store confirms payment and delivery directly with the customer.
+5. **What kind of pharmacist photo should we upload?**
+   A plain, clear identification photo only. Under Pharmacy Practice Regulations 2015 (Reg. 12.1), pharmacist disclosures must stay factual and non-promotional.
+6. **Does this support hospital and in-patient pharmacies (PTR/PTC)?**
+   Yes. Manufacturer, Brand name, Generic name, PTR (Price to Retailer), and PTC (Price to Consumer) columns can be toggled on inside store settings.
+7. **Where is our store and customer data stored?**
+   In a database hosted in Mumbai, India (`ap-south-1`). Starter pages have zero third-party ad trackers. Growth inquiries are deleted after 1 year; Pro prescription records are retained for 5 years per statutory rules.
+8. **What happens if we try a paid plan and stop later?**
+   You can move back to the free Starter plan and keep your disclosure page and counter QR live. Otherwise, the page stays visible for 30 days without edits, and paid intake forms close when the paid plan ends.
+9. **Do customers need to install an app to scan the counter QR?**
+   No. Scanning opens the store's permanent URL directly in their phone browser in Hindi or English.
+10. **Can we ask for help setting up our first page?**
+    Yes. Message us on WhatsApp (`+91 70658 24436`) or email `info@amaklabs.com`.
+
+## Guides Library (TL;DRs & Standalone Definitions)
+
+### 1. UP FSDA Pharmacy Website Requirements (2026 Guide for Retail & Hospital Stores)
+- **URL:** https://dawaready.com/blog/up-fsda-pharmacy-website-requirements-2026 (`en`)
+- **TL;DR:** Corroborated reports state that Uttar Pradesh FSDA directive FSDA/OC/2026-27/3208, effective 1 November 2026, asks retail and hospital pharmacies to maintain a public disclosure website showing Form 20/21 drug licences, registered pharmacist details, a weekly-updated medicine stock list, and a billing-counter QR code. Online checkout is not mandated. Because the signed circular PDF is not publicly posted on fsdaup.gov.in, store owners should confirm exact local expectations with their District Drug Inspector.
+- **Definition:** The reported UP FSDA pharmacy website requirements are a set of public transparency disclosures—covering drug licence numbers, licensed premises, registered pharmacist identity, weekly-refreshed medicine stock, and billing-counter QR access—designed so patients and inspectors can verify a licensed Uttar Pradesh pharmacy online without requiring e-commerce checkout.
+
+### 2. How to Create a Free Online Page for a Medical Store in Uttar Pradesh
+- **URL:** https://dawaready.com/blog/free-online-page-medical-store-uttar-pradesh (`en`)
+- **TL;DR:** A medical store owner in Uttar Pradesh can publish a free ₹0 online disclosure page in about 20 minutes using DawaReady’s Starter plan—no coding, no domain fees, and no credit card needed. You enter your Form 20/21 licence and registered pharmacist details verbatim, upload a weekly CSV stock list, submit for initial check, and print a bilingual Hindi and English counter QR sign. DawaReady is a private software service, not affiliated with UP FSDA.
+- **Definition:** A free pharmacy disclosure page is a mobile-friendly, tracker-free public web page hosted at a permanent URL that displays a medical store’s drug licence numbers, premises address, registered pharmacist identity, and weekly-updated medicine stock list without online checkout or advertising.
+
+### 3. Pharmacy Billing Counter QR Code Guide (Hindi + English Standee & Placement)
+- **URL:** https://dawaready.com/blog/pharmacy-billing-counter-qr-code-guide (`en`)
+- **TL;DR:** A pharmacy billing counter QR code gives walk-in customers and inspectors instant mobile access to your online drug licence, registered pharmacist details, and weekly medicine stock list. Under reported UP FSDA directive FSDA/OC/2026-27/3208 (effective 1 November 2026), displaying your URL or scannable QR code at the billing counter is part of the baseline expectations—confirm specifics with your District Drug Inspector. Always use a permanent URL and a bilingual Hindi and English A4 standee.
+- **Definition:** A pharmacy billing counter QR code is a scannable printed matrix code displayed where patients pay that opens the store’s permanent public disclosure page showing its Form 20/21 licences, registered pharmacist credentials, and weekly-updated medicine stock list without requiring an app download.
+
+### 4. Weekly Medicine Stock List CSV Guide for Pharmacies (Columns, Fixes & Compliance)
+- **URL:** https://dawaready.com/blog/weekly-medicine-stock-list-csv-guide (`en`)
+- **TL;DR:** To publish a reliable weekly medicine stock list online, export your billing software’s inventory report as a CSV file (not .xlsx), keep core columns such as SKU code, brand name, generic salt, schedule class, MRP, and quantity, and verify every row for expired dates, invalid prices, and restricted drugs before saving. Confirm exact local expectations with your District Drug Inspector.
+- **Definition:** A weekly medicine stock list CSV is a plain comma-separated text file exported from a pharmacy’s billing software or spreadsheet at least once every 7 days that feeds a searchable, date-stamped public medicine availability directory without manual retyping.
+
+### 5. Form 20/21 Drug Licence & Registered Pharmacist Online Display Guide (PPR 2015)
+- **URL:** https://dawaready.com/blog/form-20-21-drug-licence-pharmacist-display-guide (`en`)
+- **TL;DR:** When publishing a pharmacy disclosure page, your online store title, Form 20 and Form 21 licence numbers (plus Form 20F if holding Schedule X), legal licence holder name, and premises address must match your physical licences word-for-word—never use wholesale Forms 20B/21B/20G for patient retail. Registered pharmacist details must follow PPR 2015 Reg. 3.3 and 12.1, using a plain, non-promotional identification photo with zero cure boasts or endorsements.
+- **Definition:** A compliant drug licence and pharmacist online display reproduces a licensed pharmacy’s exact signboard category, Form 20/21 retail licence numbers, legal holder name, Rule 62 premises address, and registered pharmacist identity—paired with a plain, non-promotional photo under PPR 2015 Reg. 12.1—without misleading claims.
+
+### 6. UP के मेडिकल स्टोर का फ्री ऑनलाइन पेज कैसे बनाएं? (Form 20/21, स्टॉक CSV और QR गाइड)
+- **URL:** https://dawaready.com/blog/up-medical-store-online-page-hindi-guide (`hi`)
+- **TL;DR:** उत्तर प्रदेश के मेडिकल स्टोर संचालक DawaReady के फ्री ₹0 Starter प्लान से बिना कोडिंग के अपना ऑनलाइन डिस्क्लोज़र पेज बना सकते हैं। इसमें आपका Form 20/21 ड्रग लाइसेंस, रजिस्टर्ड फार्मासिस्ट की जानकारी, साप्ताहिक CSV दवा स्टॉक लिस्ट और हिंदी-अंग्रेज़ी काउंटर QR कोड स्टैंडी शामिल है।
+- **Definition:** मेडिकल स्टोर का ऑनलाइन डिस्क्लोज़र पेज एक सरल मोबाइल-फ्रेंडली वेब पेज होता है, जहाँ ग्राहक और निरीक्षक बिना किसी ऐप या ऑनलाइन पेमेंट के स्टोर का Form 20/21 ड्रग लाइसेंस, रजिस्टर्ड फार्मासिस्ट की पहचान और साप्ताहिक अपडेटेड दवा स्टॉक लिस्ट देख सकते हैं।
+
+## Contact & Entity Profiles
+
+- Website: https://dawaready.com
+- Email: info@amaklabs.com
+- WhatsApp / Phone: +91 70658 24436
+- Dev.to: https://dev.to/amak_labs
+- GitHub: https://github.com/amaklabsai

@@ -21,14 +21,16 @@ export const metadata: Metadata = {
     url: PAGE_URL,
     siteName: BUSINESS.name,
     locale: 'en_IN',
-    title: `${PAGE_TITLE} | ${BUSINESS.name}`,
-    description: PAGE_DESCRIPTION,
+    title: 'Plain-English & Hindi Guides for UP Medical Stores | DawaReady',
+    description:
+      'Step-by-step checklists covering UP FSDA disclosures, Form 20/21 licences, pharmacist ID rules, Marg/Vyapar CSV exports, and billing-counter QR signs.',
     images: [{ url: '/share.png', width: 1200, height: 630, alt: `${BUSINESS.name} guides for Uttar Pradesh pharmacies` }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${PAGE_TITLE} | ${BUSINESS.name}`,
-    description: PAGE_DESCRIPTION,
+    title: 'Plain-English & Hindi Guides for UP Medical Stores | DawaReady',
+    description:
+      'Practical EN + HI compliance checklists for retail and hospital pharmacies across Uttar Pradesh.',
   },
 };
 
@@ -92,6 +94,18 @@ export default async function BlogIndexPage() {
 
         <section className="bg-tint py-14 sm:py-20">
           <div className="wrap">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-panel border border-blue/25 bg-white p-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.06em] text-blue">Core checklist &amp; free page</p>
+                <p className="mt-1 text-lg font-semibold text-ink">
+                  Free UP FSDA pharmacy website &amp; counter QR overview
+                </p>
+              </div>
+              <Link href="/free-fsda-website" className="btn btn-primary">
+                Open overview
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
             <div className="grid gap-6 md:grid-cols-2">
               {posts.map((post) => (
                 <article

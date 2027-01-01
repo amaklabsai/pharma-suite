@@ -40,6 +40,8 @@ const QUESTIONS = [
   ['Where are the details kept?', 'In a database in Mumbai. Customer questions are deleted after a year. Orders and prescriptions are kept, because the law asks for five years.'],
 ];
 
+export const HOME_FAQS = QUESTIONS.map(([question, answer]) => ({ question, answer }));
+
 /** Medicines that need a prescription are never featured: advertising them is restricted. */
 const SHELF = SEED_MEDICINES.filter((m) => !needsPrescription(m.scheduleClass) && m.stockStatus !== 'out_of_stock').slice(0, 4);
 
@@ -57,6 +59,9 @@ export function Home({ prices }: { prices: Prices }) {
             {name}
           </Link>
           <nav aria-label="Main" className="-mr-3 flex items-center">
+            <Link href="/free-fsda-website" className={`${linkStyle} hidden lg:block`}>
+              FSDA website
+            </Link>
             <a href="#how" className={`${linkStyle} hidden md:block`}>
               How it works
             </a>

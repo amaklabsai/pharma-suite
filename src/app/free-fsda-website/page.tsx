@@ -7,13 +7,13 @@ import { TIER_LABELS, formatINR } from '@/lib/compliance';
 import { SAMPLE_SLUG } from '@/lib/data/adapter';
 import { telHref } from '@/lib/labels';
 import { getPrices } from '@/lib/prices';
-import { freeFsdaPageSchema, safeJsonLd } from '@/lib/seo/schema';
+import { faqPageSchema, freeFsdaPageSchema, safeJsonLd } from '@/lib/seo/schema';
 
 export const revalidate = 300;
 
 const PAGE_URL = `${BUSINESS.url}/free-fsda-website`;
 const DESCRIPTION =
-  'Put your UP medical store’s Form 20/21 drug licence, registered pharmacist and weekly stock list online with a bilingual counter QR. Free Starter plan on DawaReady.';
+  'Set up your UP pharmacy’s Form 20/21 licence, pharmacist & weekly CSV stock page with a bilingual counter QR. Starter plan is ₹0 — start free today.';
 
 export const metadata: Metadata = {
   title: 'Free FSDA website and counter QR for UP pharmacies',
@@ -29,13 +29,15 @@ export const metadata: Metadata = {
     url: PAGE_URL,
     siteName: BUSINESS.name,
     locale: 'en_IN',
-    title: `Free FSDA website and counter QR for UP pharmacies | ${BUSINESS.name}`,
-    description: DESCRIPTION,
+    title: 'UP Pharmacy Disclosure Page & Bilingual Counter QR — Free Starter',
+    description:
+      'What UP medical stores should verify with their District Drug Inspector, plus how to publish a tracker-free disclosure page and printable QR standee.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: `Free FSDA website and counter QR for UP pharmacies | ${BUSINESS.name}`,
-    description: DESCRIPTION,
+    title: 'UP Pharmacy Disclosure Page & Bilingual Counter QR — Free Starter',
+    description:
+      'Honest UP FSDA disclosure checklist, comparison vs. agencies & marketplaces, and a free ₹0 Starter page with weekly CSV stock.',
   },
 };
 
@@ -164,6 +166,12 @@ export default async function FreeFsdaWebsitePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(freeFsdaPageSchema(prices)) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(faqPageSchema(PAGE_URL, FAQS.map(([question, answer]) => ({ question, answer })))),
+        }}
+      />
 
       <header className="relative z-20 bg-blue text-white">
         <div className="wrap flex min-h-16 items-center gap-1">
@@ -218,6 +226,9 @@ export default async function FreeFsdaWebsitePage() {
             </div>
             <p className="mt-5 text-sm text-white/80">
               Private software service for Uttar Pradesh pharmacies — not affiliated with or approved by UP FSDA or any government body.
+            </p>
+            <p className="mt-2 text-xs text-white/75">
+              Last updated: <time dateTime="2027-01-02">2 Jan 2027</time> · DawaReady Editorial Team
             </p>
           </div>
         </section>

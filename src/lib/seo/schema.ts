@@ -22,6 +22,14 @@ function organizationNode() {
     email: email || undefined,
     telephone: phone || undefined,
     areaServed: { '@type': 'State', name: 'Uttar Pradesh' },
+    sameAs: ['https://dev.to/amak_labs', 'https://github.com/amaklabsai'],
+    knowsAbout: [
+      'UP FSDA pharmacy website disclosure',
+      'Form 20 and Form 21 retail drug licence',
+      'Registered pharmacist online display PPR 2015',
+      'Pharmacy billing counter QR code',
+      'Weekly medicine stock list CSV',
+    ],
     ...(phone || email
       ? {
           contactPoint: {
@@ -215,12 +223,12 @@ export function blogPostSchema(post: BlogPost) {
   };
 }
 
-/** Dedicated /free-fsda-website landing page structured data: BreadcrumbList + WebPage + Service (no commercial FAQPage schema). */
+/** Dedicated /free-fsda-website landing page structured data: BreadcrumbList + WebPage + Service. */
 export function freeFsdaPageSchema(prices: Prices) {
   const { name, url } = BUSINESS;
   const pageUrl = `${url}/free-fsda-website`;
   const description =
-    'Put your UP medical store’s Form 20/21 drug licence, registered pharmacist and weekly stock list online with a bilingual counter QR. Free Starter plan on DawaReady.';
+    'Set up your UP pharmacy’s Form 20/21 licence, pharmacist & weekly CSV stock page with a bilingual counter QR. Starter plan is ₹0 — start free today.';
 
   return {
     '@context': 'https://schema.org',
@@ -239,6 +247,8 @@ export function freeFsdaPageSchema(prices: Prices) {
         url: pageUrl,
         name: `Free FSDA website and counter QR for UP pharmacies | ${name}`,
         description,
+        datePublished: '2027-01-02',
+        dateModified: '2027-01-02',
         inLanguage: ['en-IN', 'hi-IN'],
         isPartOf: { '@id': `${url}/#website` },
         publisher: { '@id': `${url}/#organization` },
@@ -260,5 +270,22 @@ export function freeFsdaPageSchema(prices: Prices) {
         offers: planOffers(prices),
       },
     ],
+  };
+}
+
+/** Standalone FAQPage JSON-LD block for AEO and AI answer extraction (emit as its own <script> tag). */
+export function faqPageSchema(pageUrl: string, faqs: { question: string; answer: string }[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    '@id': `${pageUrl}#faq`,
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
   };
 }

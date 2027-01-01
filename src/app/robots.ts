@@ -5,11 +5,14 @@ const DISALLOWED_PATHS = ['/admin', '/signin', '/pharmacies'];
 
 const CRAWLERS = [
   'Googlebot',
+  'Google-Extended',
   'Bingbot',
+  'Applebot-Extended',
   'GPTBot',
   'OAI-SearchBot',
   'ChatGPT-User',
   'ClaudeBot',
+  'Claude-Web',
   'PerplexityBot',
   '*',
 ];
