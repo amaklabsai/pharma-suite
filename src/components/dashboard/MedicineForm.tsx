@@ -186,7 +186,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
         <Group title="Medicine">
           <Field
             label="Brand name"
-            hint={filled ? 'We filled in the salt, company, form and strength. Check them against the pack.' : 'Type 3 letters to choose from medicines sold in India.'}
+            hint={filled ? 'We filled in the salt, company, form and strength. Check them against the pack.' : store.suggest && 'Type 3 letters to choose from medicines sold in India.'}
             error={errors.brandName}
             className="sm:col-span-2"
           >
@@ -194,7 +194,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
               <BrandInput
                 control={p}
                 value={m.brandName}
-                suggest={store.suggest}
+                suggest={store.suggest ?? (async () => [])}
                 credit={store.suggestCredit}
                 onChange={(brandName) => {
                   update({ brandName });

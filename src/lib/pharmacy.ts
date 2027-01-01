@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getMembership, getMemberships, requireUser } from './access';
 import { PHARMACIST_COLUMNS, STORE_COLUMNS, fromRow, type PharmacistDetails, type Row, type StoreDetails } from './details';
 import { hasTier } from './compliance';
+import { TERMS_VERSION } from './medicine-terms';
 import { indianDate } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -86,6 +87,32 @@ export async function getStockDate(pharmacyId: string): Promise<string> {
   const { data, error } = await (await serverClient()).from('store_profiles').select('stock_last_updated_at').eq('pharmacy_id', pharmacyId).single();
   if (error) throw new Error(`Could not read when the stock was checked: ${error.message}`);
   return data.stock_last_updated_at ?? '';
+}
+
+export interface SuggestionState {
+  /** The owner agreed to the terms as they are now. */
+  accepted: boolean;
+  /** The details the register of sub-licences needs are there. */
+  ready: boolean;
+  /** The day the medicine list is from. Empty before the first one. */
+  listDay: string;
+}
+
+/** Whether the medicine form may suggest medicines to this pharmacy. The database checks it again. */
+export async function getSuggestionState(pharmacyId: string): Promise<SuggestionState> {
+  const db = await serverClient();
+  const [agreement, store, list] = await Promise.all([
+    db.from('medicine_list_agreements').select('terms_version').eq('pharmacy_id', pharmacyId).eq('terms_version', TERMS_VERSION).maybeSingle(),
+    db.from('store_profiles').select('licence_holder_name, premises_address').eq('pharmacy_id', pharmacyId).single(),
+    db.from('medicine_list_versions').select('source_day').order('id', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const error = agreement.error ?? store.error ?? list.error;
+  if (error) throw new Error(`Could not read the terms for suggestions: ${error.message}`);
+  return {
+    accepted: agreement.data !== null,
+    ready: Boolean(store.data?.licence_holder_name.trim() && store.data.premises_address.trim()),
+    listDay: list.data?.source_day ?? '',
+  };
 }
 
 export interface Waiting {

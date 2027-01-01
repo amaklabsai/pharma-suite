@@ -231,9 +231,14 @@ export function Home() {
       <footer className={ask ? 'py-10' : 'mt-20 border-t border-line py-10 sm:mt-28'}>
         <div className="wrap flex flex-wrap items-baseline justify-between gap-x-10 gap-y-4 text-muted">
           <p className="max-w-[60ch]">{name}. A private service for pharmacies, not a government website. The page is made for you, and what it says is yours to keep correct.</p>
-          <Link href="/signin" className="font-medium text-ink hover:underline">
-            Sign in
-          </Link>
+          <p className="flex flex-wrap gap-x-6 gap-y-2">
+            <Link href="/medicine-terms" className="font-medium text-ink hover:underline">
+              Medicine list terms
+            </Link>
+            <Link href="/signin" className="font-medium text-ink hover:underline">
+              Sign in
+            </Link>
+          </p>
         </div>
       </footer>
     </>

@@ -2,6 +2,8 @@ import 'server-only';
 import { redirect } from 'next/navigation';
 import { isPlatformAdmin, requireUser } from './access';
 import { inWords } from './activity';
+import { publicUrl } from './business';
+import type { RegisterRow } from './medicine-terms';
 import { indianDate, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
@@ -136,6 +138,43 @@ export async function getMedicineList() {
     .overrideTypes<{ entries: number; source_day: string; ready_at: string }, { merge: false }>();
   if (error) throw new Error(`Could not read the medicine list: ${error.message}`);
   return data;
+}
+
+interface Agreement {
+  terms_version: number;
+  accepted_name: string;
+  accepted_at: string;
+  pharmacies: {
+    slug: string;
+    store_profiles: { store_name: string; licence_holder_name: string; premises_address: string; revenue_district: string; state_name: string; pincode: string };
+  };
+}
+
+/** Every pharmacy that accepted the terms for medicine suggestions, oldest first, with its details as they are now. */
+export async function getRegister(): Promise<RegisterRow[]> {
+  const db = await serverClient();
+  const found: Agreement[] = [];
+  for (let more = true; more; ) {
+    const { data, error } = await db
+      .from('medicine_list_agreements')
+      .select('terms_version, accepted_name, accepted_at, pharmacies!inner(slug, store_profiles!inner(store_name, licence_holder_name, premises_address, revenue_district, state_name, pincode))')
+      .order('accepted_at')
+      .order('pharmacy_id')
+      .range(found.length, found.length + LIMIT - 1)
+      .overrideTypes<Agreement[], { merge: false }>();
+    if (error) throw new Error(`Could not read the register: ${error.message}`);
+    found.push(...data);
+    more = data.length === LIMIT;
+  }
+  return found.map(({ pharmacies: { slug, store_profiles: s }, ...a }) => ({
+    storeName: s.store_name,
+    licenceHolder: s.licence_holder_name,
+    address: [s.premises_address, s.revenue_district, `${s.state_name} ${s.pincode}`.trim()].filter(Boolean).join(', '),
+    web: publicUrl(slug),
+    acceptedOn: toIndianDate(a.accepted_at),
+    acceptedBy: a.accepted_name,
+    termsVersion: a.terms_version,
+  }));
 }
 
 export interface HistoryEntry {

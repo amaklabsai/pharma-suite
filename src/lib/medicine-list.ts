@@ -10,7 +10,7 @@ export interface ListedMedicine {
   strength: string;
 }
 
-export const LIST_CREDIT = 'From Common Drug Codes for India, C-DAC. CC BY 4.0, names shortened.';
+export const LIST_CREDIT = 'From Common Drug Codes for India, C-DAC. CC BY 4.0, names shortened. Includes SNOMED CT® terms.';
 export const LIST_FILES = ['BrandMaster.txt', 'ProductMaster.txt', 'GenericMaster.txt', 'SupplierMaster.txt', 'DrugFormMaster.txt'];
 
 /** The same medicine under the name printed in India. */

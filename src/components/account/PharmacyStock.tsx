@@ -9,8 +9,10 @@ import { readMedicines } from '@/lib/read-medicines';
 import { saveMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
 import { LIST_CREDIT, type ListedMedicine } from '@/lib/medicine-list';
+import type { SuggestionState } from '@/lib/pharmacy';
 import type { ColumnMatch } from '@/lib/stock-file';
 import type { MedicineItem } from '@/lib/types';
+import { SuggestionTerms } from './SuggestionTerms';
 
 const message = (error: Parameters<typeof saveMessage>[0]) => brokenRule(error.message) ?? saveMessage(error);
 
@@ -21,10 +23,13 @@ interface Props {
   locked?: string;
   historyHref: string;
   earlier: ColumnMatch[];
+  suggestions: SuggestionState;
+  owner: boolean;
+  storeHref: string;
 }
 
 /** The stock screens, kept in the database. It checks again who may do what. */
-export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, historyHref, earlier }: Props) {
+export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, historyHref, earlier, suggestions, owner, storeHref }: Props) {
   const router = useRouter();
   const [medicines, setMedicines] = useState<MedicineItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -69,6 +74,17 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, histor
     );
 
   const table = () => browserClient().from('medicines');
+  const suggest = async (text: string) => {
+    const { data } = await browserClient().rpc('suggest_medicines', { p_pharmacy: pharmacyId, p_text: text });
+    const rows = (data ?? []) as { name: string; generic_name: string; manufacturer: string; dosage_form: string; strength: string }[];
+    return rows.map((r): ListedMedicine => ({
+      name: r.name,
+      genericName: r.generic_name,
+      manufacturer: r.manufacturer,
+      dosageForm: r.dosage_form,
+      strength: r.strength,
+    }));
+  };
 
   return (
     <Stock
@@ -80,17 +96,10 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, histor
         historyHref,
         earlier,
         suggestCredit: LIST_CREDIT,
-        suggest: async (text) => {
-          const { data } = await browserClient().rpc('suggest_medicines', { p_text: text });
-          const rows = (data ?? []) as { name: string; generic_name: string; manufacturer: string; dosage_form: string; strength: string }[];
-          return rows.map((r): ListedMedicine => ({
-            name: r.name,
-            genericName: r.generic_name,
-            manufacturer: r.manufacturer,
-            dosageForm: r.dosage_form,
-            strength: r.strength,
-          }));
-        },
+        notice: !suggestions.accepted && suggestions.listDay && !locked && (
+          <SuggestionTerms pharmacyId={pharmacyId} owner={owner} ready={suggestions.ready} storeHref={storeHref} />
+        ),
+        suggest: suggestions.accepted ? suggest : undefined,
         save: async (item) => {
           const saved = current.current.find((m) => m.id === item.id);
           const row = changedColumns(item, saved);

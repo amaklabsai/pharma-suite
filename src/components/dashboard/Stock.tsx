@@ -98,6 +98,7 @@ export function Stock({ store }: { store: StockStore }) {
         )}
       </SectionTitle>
       {locked && <Note className="mt-6">{locked}</Note>}
+      {store.notice}
 
       <div className="mt-7 flex flex-wrap gap-3">
         <div className="relative flex-1 basis-64">

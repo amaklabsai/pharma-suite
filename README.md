@@ -35,6 +35,7 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/admin/new` | Create a pharmacy and invite its owner |
 | `/admin/medicine-list` | Replace the list that suggests medicines in every pharmacy's stock form |
 | `/admin/<address>` | Change its plan, invite or remove people, approve it or send it back, take its page down, see its history |
+| `/medicine-terms` | The terms for medicine suggestions, with the SNOMED CT notice |
 | `/site/<address>` | A published pharmacy's public page, with `/medicines` and `/policies`, and `/inquiry` and `/order` when its package includes them |
 | `/site/<address>/dashboard` | The sample's dashboard, which keeps everything in the browser. For a published pharmacy it leads to the real one |
 | `/site/kashi-medicos` | The sample. Everything in it is made up, and the page says so |
@@ -69,8 +70,9 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - `import_stock` saves a whole stock file or none of it, and removes only the medicines the person was shown. A code or medicine that changed meanwhile stops it.
 - `stock_updates` keeps every file and check. Only `import_stock` and `confirm_stock` write to it. Its `matching` column holds how a file was read, so the next one with the same headings needs no matching.
 - `src/lib/stock-file.ts` turns a file into headings and rows and matches the headings; `src/lib/csv.ts` turns those into medicines.
-- The medicine form suggests brands through `suggest_medicines`, which only people who work at a pharmacy can call. Nobody can read the list's table.
+- The medicine form suggests brands through `suggest_medicines`, which only people who work at a pharmacy can call, once its owner has accepted the terms. Nobody can read the list's table.
 - The list is Common Drug Codes for India by C-DAC, CC BY 4.0, for use within India. Keep the credit under the suggestions, and keep the package and its contents out of this repository. It contains SNOMED CT terms, which need a SNOMED CT affiliate licence.
+- That licence asks for a sub-licence for each pharmacy, a register of them, a fixed notice and a yearly usage report. The terms and notice are in `src/lib/medicine-terms.ts` and shown at `/medicine-terms`. When the terms change, raise `TERMS_VERSION` there and `private.medicine_terms_version()` in a new migration, and every owner is asked again. The register is downloaded at `/admin/medicine-list`.
 - `src/lib/medicine-list.ts` turns the package into rows and gives salts their Indian names. A new list is sent in parts from the admin's browser and replaces the old one only when all of it has arrived.
 - Choosing a suggestion never fills in the price, pack, expiry, stock, type or sale rule, except that pregabalin is always H1. For other Schedule H1 salts the form only says to check the pack.
 - Don't name a column `columns`, `select`, `order`, `limit` or `offset`: they mean something else in the data address, so a filter on them is ignored without an error.

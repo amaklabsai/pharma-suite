@@ -5,6 +5,7 @@ import { leftOutCsv, readStock, stockCsv } from '../../src/lib/csv.ts';
 import { decodeFile, guessColumns, isOurs, matchedBefore, readTable } from '../../src/lib/stock-file.ts';
 import { validateMedicineItem } from '../../src/lib/compliance.ts';
 import { brandWithStrength, fillFrom, h1Salt, readMedicineList, readSalts, shortForm } from '../../src/lib/medicine-list.ts';
+import { TERMS, TERMS_VERSION, registerCsv } from '../../src/lib/medicine-terms.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
 import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
@@ -538,7 +539,7 @@ test('nothing else is open: every table has row rules, and only the listed funct
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
   assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
-  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
+  assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'accept_medicine_terms', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
     'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'suggest_medicines', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
@@ -819,13 +820,51 @@ test('a banned combination is caught in any order, with strengths between the sa
   assert.equal(banned('Dihydrocodeine 10 mg + Chlorpheniramine 4 mg'), 0);
 });
 
+test('the register names each sub-licence, and a name can’t run as a formula', () => {
+  const row = { storeName: '=HYPERLINK("x")', licenceHolder: 'Sample, Holder', address: '1 Road', web: 'https://example.com/site/a', acceptedOn: '2027-01-01', acceptedBy: 'Owner', termsVersion: 1 };
+  const [heading, line] = registerCsv([row], '2026-12-14').split('\n');
+  assert.equal(heading.split(',').length, 9);
+  assert.equal(line, `"'=HYPERLINK(""x"")","Sample, Holder",1 Road,https://example.com/site/a,DawaReady,"Common Drug Codes for India, 2026-12-14",2027-01-01,Owner,1`);
+  for (const { title, text } of TERMS) assert.ok(title && text);
+});
+
 test('only an admin replaces the medicine list, and only pharmacies search it', async () => {
   const { medicines } = readMedicineList(PACKAGE);
   const packed = (list) => JSON.stringify(list.map((m) => [m.name, m.genericName, m.manufacturer, m.dosageForm, m.strength]));
   const start = async (who = U.admin) => (await rows(who, `select public.admin_start_medicine_list('2026-12-14') id`))[0].id;
   const add = (id, list, who = U.admin) => db.as(who, 'select public.admin_add_to_medicine_list($1, $2)', [id, packed(list)]);
   const finish = (id, n, who = U.admin) => db.as(who, 'select public.admin_finish_medicine_list($1, $2)', [id, n]);
-  const find = async (text, who = U.staffA) => (await rows(who, 'select * from public.suggest_medicines($1)', [text])).map((m) => `${m.name} ${m.strength}`);
+  const find = async (text, who = U.staffA, pharmacy = A) => (await rows(who, 'select * from public.suggest_medicines($1, $2)', [pharmacy, text])).map((m) => `${m.name} ${m.strength}`);
+
+  const accept = (who, pharmacy, version = TERMS_VERSION) => db.as(who, 'select public.accept_medicine_terms($1, $2)', [pharmacy, version]);
+
+  // The list holds SNOMED CT terms, so nobody searches it before the owner has taken the sub-licence.
+  await refused(find('testol'), /owner has to accept/);
+  await refused(accept(U.staffA, A), /Only the owner/);
+  for (const who of [U.ownerB, U.stranger, U.admin]) await refused(accept(who, A), /don’t have access/);
+  await refused(accept(null, A), DENIED);
+  for (const version of [TERMS_VERSION - 1, TERMS_VERSION + 1, null]) await refused(accept(U.ownerA, A, version), /terms have changed/);
+  // A new pharmacy still has both details blank. The register can't name it without them.
+  await complete(U.ownerA, A);
+  const fresh = (await db.as(U.stranger, `select public.start_pharmacy('terms-store', 'Terms Store', 'Terms Owner') id`)).rows[0].id;
+  for (const set of [`licence_holder_name = ' '`, `licence_holder_name = 'H'`, `licence_holder_name = '', premises_address = '1 Road'`]) {
+    await db.as(U.stranger, `update public.store_profiles set ${set} where pharmacy_id = $1`, [fresh]);
+    await refused(accept(U.stranger, fresh), /licence holder and the licensed address first/);
+  }
+  await db.system('delete from public.pharmacies where id = $1', [fresh]);
+  await accept(U.ownerA, A);
+  await accept(U.ownerA, A);
+  const agreed = async (who) => rows(who, 'select pharmacy_id, terms_version, accepted_name from public.medicine_list_agreements');
+  const expected = [{ pharmacy_id: A, terms_version: TERMS_VERSION, accepted_name: 'Owner A' }];
+  for (const who of [U.ownerA, U.staffA, U.admin]) assert.deepEqual(await agreed(who), expected);
+  for (const who of [U.ownerB, U.stranger]) assert.deepEqual(await agreed(who), []);
+  await refused(agreed(null), DENIED);
+  for (const sql of ['delete from public.medicine_list_agreements', 'update public.medicine_list_agreements set terms_version = 9', `insert into public.medicine_list_agreements values ('${B}', 1, null, 'x')`, 'select accepted_by from public.medicine_list_agreements'])
+    await refused(db.as(U.ownerA, sql), DENIED);
+  assert.equal((await db.system(`select count(*)::int n from public.activity_log where action = 'MEDICINE_TERMS'`)).rows[0].n, 1, 'accepting twice is one entry');
+  // Each pharmacy needs its own.
+  await refused(find('testol', U.ownerB, B), /owner has to accept/);
+  await refused(find('testol', U.ownerB, A), /don’t have access/);
 
   assert.deepEqual(await find('testol'), [], 'nothing before the first list');
   for (const who of [U.ownerA, U.stranger]) await refused(start(who), /Only a platform admin/);
@@ -852,11 +891,14 @@ test('only an admin replaces the medicine list, and only pharmacies search it', 
   for (const text of ['testo 52', 'i.v 52']) assert.deepEqual(await find(text), [], text);
   for (const text of ['te', '', '   ', '%%%', '...', null]) assert.deepEqual(await find(text), [], String(text));
 
-  await refused(find('testol', U.stranger), /Only people who work at a pharmacy/);
+  await refused(find('testol', U.stranger), /don’t have access/);
   await refused(find('testol', null), DENIED);
   for (const who of [U.admin, U.ownerA, null]) await refused(rows(who, 'select * from public.medicine_list'), DENIED);
   assert.equal(await count(U.admin, 'medicine_list_versions'), 1);
-  assert.equal(await count(U.ownerA, 'medicine_list_versions'), 0);
+  // A pharmacy sees the day of the list, which the licence asks to be shown, but not who loaded it.
+  assert.equal(await count(U.ownerA, 'medicine_list_versions'), 1);
+  assert.equal(await count(U.stranger, 'medicine_list_versions'), 0);
+  await refused(rows(U.ownerA, 'select loaded_by from public.medicine_list_versions'), DENIED);
 
   const second = await start();
   await add(second, medicines.slice(0, 1));
