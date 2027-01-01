@@ -182,9 +182,9 @@ export default async function FreeFsdaWebsitePage() {
             <Link href="/blog" className={linkStyle}>
               Guides
             </Link>
-            <a href="#plans" className={`${linkStyle} hidden sm:block`}>
+            <Link href="/pricing" className={`${linkStyle} hidden sm:block`}>
               Prices
-            </a>
+            </Link>
             <Link href="/signin" className={linkStyle}>
               Sign in
             </Link>
@@ -528,6 +528,9 @@ export default async function FreeFsdaWebsitePage() {
           <p className="flex flex-wrap gap-x-6 gap-y-2">
             <Link href="/" className="font-medium text-ink hover:underline">
               Home
+            </Link>
+            <Link href="/pricing" className="font-medium text-ink hover:underline">
+              Pricing
             </Link>
             <Link href="/blog" className="font-medium text-ink hover:underline">
               Guides

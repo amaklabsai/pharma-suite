@@ -244,6 +244,9 @@ export function Home({ prices }: { prices: Prices }) {
             <Link href="/free-fsda-website" className="font-medium text-ink hover:underline">
               Free FSDA website
             </Link>
+            <Link href="/pricing" className="font-medium text-ink hover:underline">
+              Pricing
+            </Link>
             <Link href="/blog" className="font-medium text-ink hover:underline">
               Guides
             </Link>

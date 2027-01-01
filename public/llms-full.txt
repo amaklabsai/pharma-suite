@@ -13,6 +13,7 @@ DawaReady is a private multi-tenant software service that helps licensed retail 
 
 - Homepage: https://dawaready.com/
 - Free FSDA Website & Counter QR (Pillar): https://dawaready.com/free-fsda-website
+- Pricing & Exact Limits: https://dawaready.com/pricing
 - Guides Hub: https://dawaready.com/blog
 - Privacy Policy: https://dawaready.com/privacy
 - Medicine List Terms: https://dawaready.com/medicine-terms
@@ -90,3 +91,4 @@ DawaReady is a private multi-tenant software service that helps licensed retail 
 - WhatsApp / Phone: +91 70658 24436
 - Dev.to: https://dev.to/amak_labs
 - GitHub: https://github.com/amaklabsai
+- Medium: https://medium.com/@amarkounsal

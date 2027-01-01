@@ -22,7 +22,11 @@ function organizationNode() {
     email: email || undefined,
     telephone: phone || undefined,
     areaServed: { '@type': 'State', name: 'Uttar Pradesh' },
-    sameAs: ['https://dev.to/amak_labs', 'https://github.com/amaklabsai'],
+    sameAs: [
+      'https://dev.to/amak_labs',
+      'https://github.com/amaklabsai',
+      'https://medium.com/@amarkounsal',
+    ],
     knowsAbout: [
       'UP FSDA pharmacy website disclosure',
       'Form 20 and Form 21 retail drug licence',
@@ -287,5 +291,51 @@ export function faqPageSchema(pageUrl: string, faqs: { question: string; answer:
         text: faq.answer,
       },
     })),
+  };
+}
+
+/** Dedicated /pricing structured data: Organization + BreadcrumbList + WebPage + Service with live INR Offers. */
+export function pricingPageSchema(prices: Prices) {
+  const { name, url } = BUSINESS;
+  const pageUrl = `${url}/pricing`;
+  const description =
+    'DawaReady Starter is ₹0 forever for UP pharmacy disclosures & counter QR. Keep Marg/Vyapar/Busy. Compare Starter, Growth & Pro limits.';
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      organizationNode(),
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${url}/` },
+          { '@type': 'ListItem', position: 2, name: 'Pricing', item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: `DawaReady Pricing — ₹0 UP Pharmacy Website & Plans | ${name}`,
+        description,
+        datePublished: '2027-01-02',
+        dateModified: '2027-01-02',
+        inLanguage: ['en-IN', 'hi-IN'],
+        isPartOf: { '@id': `${url}/#website` },
+        publisher: { '@id': `${url}/#organization` },
+      },
+      {
+        '@type': 'Service',
+        '@id': `${pageUrl}#service`,
+        name: 'DawaReady pharmacy compliance website plans',
+        serviceType: 'Pharmacy disclosure website',
+        description:
+          'Starter disclosure page is ₹0 forever with no forced ERP migration. Optional Growth and Pro plans add DPDP-ready customer inquiries and same-district prescription-verified orders.',
+        provider: { '@id': `${url}/#organization` },
+        areaServed: { '@type': 'State', name: 'Uttar Pradesh' },
+        availableLanguage: ['en', 'hi'],
+        offers: planOffers(prices),
+      },
+    ],
   };
 }

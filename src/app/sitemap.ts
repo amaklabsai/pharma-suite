@@ -15,6 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: BUSINESS.url, lastModified: HOME_UPDATED_AT },
     { url: `${BUSINESS.url}/free-fsda-website`, lastModified: HOME_UPDATED_AT },
+    { url: `${BUSINESS.url}/pricing`, lastModified: HOME_UPDATED_AT },
     { url: `${BUSINESS.url}/blog`, lastModified: new Date(latestPostTime) },
     ...posts.map((post) => ({
       url: `${BUSINESS.url}/blog/${post.slug}`,

@@ -7,6 +7,7 @@ DawaReady (`https://dawaready.com`) is a private software service built for medi
 ## Main Pages
 
 - [Free FSDA Website & Counter QR](https://dawaready.com/free-fsda-website): Dedicated guide and landing page for UP retail and hospital pharmacies covering disclosure checklists, comparison vs. agencies/marketplaces, plans, Hindi summary, and FAQs.
+- [Pricing & Limits](https://dawaready.com/pricing): Live Starter (₹0 forever), Growth, and Pro plan pricing, exact limits, multi-store discount, category comparison vs. paid ERP switches, and Hindi pricing summary.
 - [Home](https://dawaready.com/): Overview of DawaReady, sample store preview, setup steps, Starter/Growth/Pro plans, FAQs, and contact details.
 - [Guides](https://dawaready.com/blog): Practical English and Hindi guides for Uttar Pradesh retail and hospital pharmacy owners on online disclosures, CSV stock lists, counter QR signs, and licence details.
 - [Privacy](https://dawaready.com/privacy): How DawaReady stores and protects account, store, and customer data (hosted in Mumbai).
