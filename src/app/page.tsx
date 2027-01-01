@@ -7,7 +7,11 @@ import { homeGraphSchema, safeJsonLd } from '@/lib/seo/schema';
 
 // The rest of the site stays out of search results. The sample's licence numbers are made up.
 export const metadata: Metadata = {
-  robots: { index: true },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-video-preview': -1, 'max-image-preview': 'large', 'max-snippet': -1 },
+  },
   alternates: { canonical: BUSINESS.url },
   openGraph: {
     type: 'website',

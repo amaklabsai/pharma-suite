@@ -12,6 +12,9 @@ const anek = Anek_Devanagari({ subsets: ['latin', 'devanagari'], variable: '--fo
 
 export const metadata: Metadata = {
   metadataBase: new URL(BUSINESS.url),
+  applicationName: BUSINESS.name,
+  authors: [{ name: BUSINESS.name, url: BUSINESS.url }],
+  publisher: BUSINESS.name,
   title: { template: `%s | ${BUSINESS.name}`, default: `Free pharmacy website for Uttar Pradesh | ${BUSINESS.name}` },
   description: 'Put your medical store’s drug licence, registered pharmacist and weekly stock list online. For pharmacies in Uttar Pradesh. Free to start.',
   // Search engines list only the pages that say so themselves. Today that is the home page.

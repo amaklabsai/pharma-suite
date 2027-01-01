@@ -208,8 +208,56 @@ export function blogPostSchema(post: BlogPost) {
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: url },
           { '@type': 'ListItem', position: 2, name: 'Guides', item: `${url}/blog` },
-          { '@type': 'ListItem', position: 3, name: post.title, item: pageUrl },
+        { '@type': 'ListItem', position: 3, name: post.title, item: pageUrl },
         ],
+      },
+    ],
+  };
+}
+
+/** Dedicated /free-fsda-website landing page structured data: BreadcrumbList + WebPage + Service (no commercial FAQPage schema). */
+export function freeFsdaPageSchema(prices: Prices) {
+  const { name, url } = BUSINESS;
+  const pageUrl = `${url}/free-fsda-website`;
+  const description =
+    'Put your UP medical store’s Form 20/21 drug licence, registered pharmacist and weekly stock list online with a bilingual counter QR. Free Starter plan on DawaReady.';
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      organizationNode(),
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${url}/` },
+          { '@type': 'ListItem', position: 2, name: 'Free FSDA website', item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: `Free FSDA website and counter QR for UP pharmacies | ${name}`,
+        description,
+        inLanguage: ['en-IN', 'hi-IN'],
+        isPartOf: { '@id': `${url}/#website` },
+        publisher: { '@id': `${url}/#organization` },
+      },
+      {
+        '@type': 'Service',
+        '@id': `${pageUrl}#service`,
+        name: 'Free FSDA disclosure website and counter QR for UP pharmacies',
+        serviceType: 'Pharmacy disclosure website',
+        description:
+          'A public disclosure page for licensed retail and hospital pharmacies in Uttar Pradesh showing Form 20/21 drug licence details, registered pharmacist details, weekly-updated CSV medicine stock list, and a printable Hindi and English billing-counter QR sign.',
+        provider: { '@id': `${url}/#organization` },
+        areaServed: { '@type': 'State', name: 'Uttar Pradesh' },
+        audience: {
+          '@type': 'BusinessAudience',
+          audienceType: 'Licensed retail and hospital pharmacies in Uttar Pradesh',
+        },
+        availableLanguage: ['en', 'hi'],
+        offers: planOffers(prices),
       },
     ],
   };

@@ -236,6 +236,9 @@ export function Home({ prices }: { prices: Prices }) {
         <div className="wrap flex flex-wrap items-baseline justify-between gap-x-10 gap-y-4 text-muted">
           <p className="max-w-[60ch]">{name}. A private service for pharmacies, not a government website. The page is made for you, and what it says is yours to keep correct.</p>
           <p className="flex flex-wrap gap-x-6 gap-y-2">
+            <Link href="/free-fsda-website" className="font-medium text-ink hover:underline">
+              Free FSDA website
+            </Link>
             <Link href="/blog" className="font-medium text-ink hover:underline">
               Guides
             </Link>
