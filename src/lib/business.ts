@@ -11,7 +11,7 @@ export const BUSINESS = {
   email: 'info@amaklabs.com',
   hours: '',
   /** Meta's dataset ID, a long number from Events Manager. Blank: no Pixel, no question about ads, and the privacy page leaves ads out. */
-  metaPixel: process.env.NEXT_PUBLIC_META_PIXEL || '1220779680481651',
+  metaPixel: process.env.NEXT_PUBLIC_META_PIXEL || '',
 };
 
 /** Where customers find a pharmacy. It is printed on counter signs, so it must keep working: the last part never changes, and neither may the rest. */

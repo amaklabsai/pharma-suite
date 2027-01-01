@@ -101,7 +101,7 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 
 ### Facebook and Instagram ads
 
-- `src/lib/ad-measure.ts` tells Meta that an ad worked. The dataset ID is `metaPixel` in `src/lib/business.ts`; leave it blank to switch all of this off.
+- `src/lib/ad-measure.ts` tells Meta that an ad worked. It is off now, because Meta restricts `Lead` for this dataset (1220779680481651, labelled as health). To switch it on, put the ID in `metaPixel` in `src/lib/business.ts`.
 - It asks first, and only people whose link has `fbclid` or `utm_source=meta`. It sends two events, with no details: `PageView` on the home page and `Lead` when someone starts a pharmacy.
 - Keep it off every pharmacy's page and dashboard. Those pages promise their customers no trackers.
 - In Events Manager, leave automatic advanced matching and events without code off. To try it, open `https://dawaready.com/?utm_source=meta`.
