@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AdNotice } from '@/components/home/AdNotice';
 import { Home } from '@/components/home/Home';
 import { BUSINESS } from '@/lib/business';
 import { TIER_LABELS } from '@/lib/compliance';
@@ -72,6 +73,7 @@ export default async function Page() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(forSearchEngines(prices)).replace(/</g, '\\u003c') }} />
       <Home prices={prices} />
+      {BUSINESS.metaPixel && <AdNotice />}
     </>
   );
 }

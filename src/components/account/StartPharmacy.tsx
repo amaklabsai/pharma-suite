@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Field, Note, focusFirstError } from '@/components/ui';
+import { loadMeta, reportStart } from '@/lib/ad-measure';
 import { databaseMessage } from '@/lib/sign-in';
 import { browserClient } from '@/lib/supabase/browser';
 import { NO_NAME, NameAndAddress, addressTaken, namingErrors, slugOf, type NamingErrors } from './NameAndAddress';
@@ -15,6 +16,9 @@ export function StartPharmacy({ knownName }: { knownName?: string }) {
   const [errors, setErrors] = useState<NamingErrors & { me?: string }>({});
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Ready by the time the form is sent. Does nothing unless they came from an ad and agreed.
+  useEffect(() => void loadMeta(), []);
 
   const refuse = (next: typeof errors) => {
     setErrors(next);
@@ -32,7 +36,10 @@ export function StartPharmacy({ knownName }: { knownName?: string }) {
     const slug = slugOf(naming);
     const { error } = await browserClient().rpc('start_pharmacy', { p_slug: slug, p_store_name: naming.name.trim(), p_display_name: me.trim() });
     // Stays busy until the next page is there, so a second press can't start another pharmacy.
-    if (!error) return router.push(`/pharmacies/${slug}`);
+    if (!error) {
+      reportStart();
+      return router.push(`/pharmacies/${slug}`);
+    }
     setBusy(false);
     const taken = addressTaken(error.message, slug);
     if (taken) return refuse({ address: taken });

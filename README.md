@@ -17,6 +17,7 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | --- | --- |
 | `/` | The landing page: what it does, plans and prices, how to reach you, and any pharmacies tried out in this browser |
 | `/start` | Try setting up a pharmacy, kept in this browser only |
+| `/privacy` | DawaReady's privacy policy. Each pharmacy has its own under `/site/<address>/policies` |
 | `/signin` | Owners and staff sign in with an emailed code |
 | `/pharmacies` | The signed-in person's pharmacies, and joining one that invited them |
 | `/pharmacies/new` | Start a pharmacy on Starter. "Start free" on the landing page leads here, through sign-in |
@@ -97,6 +98,14 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - An admin sets the prices at `/admin/prices`. Each change is a new row in `price_lists`, so the older ones are the history. The home page is kept ready-made and drawn again on each change, so building the site needs the database, with that table in it.
 - `src/lib/plans.ts` holds what each plan includes, and the rules for prices, which the table repeats. List only what a published pharmacy can use today. Hospital prices work but aren't listed yet. Not built: public pages in Hindi. Add a pharmacy's own web address to Growth once the DNS records below are in place.
 - Nothing is sold online. An owner starts on Starter, which is free and never ends. For Growth and Pro they ask, and an admin sets the plan and its last paid day.
+
+### Facebook and Instagram ads
+
+- `src/lib/ad-measure.ts` tells Meta that an ad worked. The dataset ID is `metaPixel` in `src/lib/business.ts`; leave it blank to switch all of this off.
+- It asks first, and only people whose link has `fbclid` or `utm_source=meta`. It sends two events, with no details: `PageView` on the home page and `Lead` when someone starts a pharmacy.
+- Keep it off every pharmacy's page and dashboard. Those pages promise their customers no trackers.
+- In Events Manager, leave automatic advanced matching and events without code off. To try it, open `https://dawaready.com/?utm_source=meta`.
+- `src/app/privacy/page.tsx` is DawaReady's own policy. Change it, and its date, whenever what the app keeps or sends changes.
 
 ### Search engines and shared links
 

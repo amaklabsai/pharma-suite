@@ -104,6 +104,12 @@ export function EmailSignIn({ next }: { next: string }) {
           <button type="submit" className="btn btn-primary w-full" disabled={busy !== null} aria-busy={busy === 'send'}>
             Email me a code
           </button>
+          <p className="text-[0.9375rem] text-muted">
+            We use your email to sign you in.{' '}
+            <Link href="/privacy" className="link">
+              Privacy policy
+            </Link>
+          </p>
         </form>
         <Link href="/" className="btn btn-text mt-3 w-full">
           Back to the start
