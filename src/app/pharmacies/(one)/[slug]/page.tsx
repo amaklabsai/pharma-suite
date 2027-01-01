@@ -17,7 +17,7 @@ export default async function TodayPage({ params }: { params: Promise<{ slug: st
 
   const { pharmacy: p, name } = membership;
   const [[details, problems], { questions, orders }, activity] = await Promise.all([
-    getDetails(p.id).then(async (d) => [d, await getStockProblems(p.id, d.store.stockLastUpdatedAt)] as const),
+    getDetails(p.id).then(async (d) => [d, await getStockProblems(p.id, d.store.stockLastUpdatedAt, d.store.hospitalPtrPtcMode)] as const),
     getWaiting(p.id, p.tier),
     getActivity(p.id, 4),
   ]);

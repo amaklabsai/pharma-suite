@@ -31,7 +31,6 @@ const blank = (): MedicineItem => ({
   priorPrice30d: 0,
   sellingPrice: 0,
   ptr: 0,
-  ptc: 0,
   dpcoCeilingPrice: null,
   gstRate: null,
   hsnCode: '',
@@ -48,7 +47,7 @@ const blank = (): MedicineItem => ({
 });
 
 type TextKey = { [K in keyof MedicineItem]: MedicineItem[K] extends string ? K : never }[keyof MedicineItem];
-type NumberKey = 'quantityAvailable' | 'mrp' | 'priorPrice30d' | 'sellingPrice' | 'ptr' | 'ptc';
+type NumberKey = 'quantityAvailable' | 'mrp' | 'priorPrice30d' | 'sellingPrice' | 'ptr';
 
 export function MedicineForm({ store, item, onClose }: { store: StockStore; item: MedicineItem | 'new' | null; onClose: () => void }) {
   const toast = useToast();
@@ -107,12 +106,13 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
     else if (m.sellingPrice > m.mrp) next.sellingPrice = 'This is above the MRP.';
     else if (m.dpcoCeilingPrice !== null && m.sellingPrice > m.dpcoCeilingPrice) next.sellingPrice = 'This is above the government ceiling price.';
     if (m.sellingPrice < m.mrp && !(m.priorPrice30d > 0)) next.priorPrice30d = 'Needed when your price is below the MRP.';
+    if (m.ptr > m.mrp) next.ptr = 'This is above the MRP.';
     if (!m.bestBeforeDate) next.bestBeforeDate = 'Enter the date on the pack.';
     if (!m.countryOfOrigin.trim()) next.countryOfOrigin = 'Enter the country.';
     if (m.isImported && !m.importerDetails.trim()) next.importerDetails = 'Enter the importer’s name and address.';
     setErrors(next);
     if (Object.keys(next).length > 0) return focusFirstError();
-    if (blocking.length > 0) return;
+    if (blocking.length > 0) return setProblem(issueText(blocking[0]));
     const tidy = { ...m, isPregabalin: pregabalin, skuCode: m.skuCode.trim(), brandName: m.brandName.trim(), genericName: m.genericName.trim() };
     void send('save', store.save(tidy), () => toast(`${tidy.brandName} ${isNew ? 'added' : 'saved'}`));
   };
@@ -145,7 +145,7 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
             )}
           </div>
           <div className="flex gap-3">
-            <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={busy !== null || blocking.length > 0} aria-busy={busy === 'save'}>
+            <button type="submit" form="medicine-form" className="btn btn-primary flex-1" disabled={busy !== null} aria-busy={busy === 'save'}>
               {isNew ? 'Add medicine' : 'Save changes'}
             </button>
             {!isNew && item && (
@@ -276,13 +276,14 @@ export function MedicineForm({ store, item, onClose }: { store: StockStore; item
 
         <Group title="Price in rupees">
           {number('mrp', 'MRP')}
-          {number('sellingPrice', 'Your price')}
+          {number('sellingPrice', 'Your price', 'What the customer pays. Hospital lists call it PTC.')}
           {number('priorPrice30d', 'Lowest price in 30 days')}
           <Field label="Government ceiling price" optional>
             {(p) => <NumberInput {...p} value={m.dpcoCeilingPrice} onChange={(v) => update({ dpcoCeilingPrice: v })} />}
           </Field>
-          {number('ptr', 'PTR', 'Price to the pharmacy')}
-          {number('ptc', 'PTC', 'Price to the customer')}
+          <Field label="PTR" optional hint="What you pay for it. Only a hospital pharmacy’s list shows this." error={errors.ptr}>
+            {(p) => <NumberInput {...p} value={m.ptr || null} onChange={(v) => update({ ptr: v ?? 0 })} />}
+          </Field>
           <Field label="GST" optional hint="Needed before you can print a cash memo">
             {(p) => (
               <select {...p} className="input" value={m.gstRate ?? ''} onChange={(e) => update({ gstRate: e.target.value === '' ? null : Number(e.target.value) })}>

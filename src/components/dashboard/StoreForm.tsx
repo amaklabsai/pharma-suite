@@ -148,7 +148,7 @@ export function StoreForm({ saved, onSave, locked, askWebsite }: Props) {
             className="sm:col-span-2"
             checked={s.hospitalPtrPtcMode}
             onChange={(v) => update({ hospitalPtrPtcMode: v })}
-            hint="The UP directive asks hospital and in-patient pharmacies for this. Confirm with your drug inspector if you run a retail store."
+            hint="The UP directive asks hospital and in-patient pharmacies for this. PTR is what you pay and PTC is your selling price. Confirm with your drug inspector if you run a retail store."
           >
             Show company, PTR and PTC in the public list
           </Check>

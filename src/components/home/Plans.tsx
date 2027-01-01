@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { Check } from '@phosphor-icons/react';
 import { Segmented } from '@/components/ui';
 import { askHref } from '@/lib/business';
-import { TIER_LABELS, formatINR } from '@/lib/compliance';
-import { EXTRA_PREMISES_DISCOUNT, PLANS, SETUP_FEE } from '@/lib/plans';
+import { TIER_LABELS } from '@/lib/compliance';
+import { PLANS, inRupees, type Prices } from '@/lib/plans';
 
-const rupees = (n: number) => formatINR(n).replace(/\.00$/, '');
-
-export function Plans() {
+export function Plans({ prices }: { prices: Prices }) {
+  const costs = {
+    starter: null,
+    growth: { month: prices.growthMonth, year: prices.growthYear },
+    pro: { month: prices.proMonth, year: prices.proYear },
+  };
   const [paid, setPaid] = useState<'year' | 'month'>('year');
 
   return (
@@ -34,6 +37,8 @@ export function Plans() {
       <ul className="mt-8 divide-y divide-line border-y border-line">
         {PLANS.map((p) => {
           const { name } = TIER_LABELS[p.tier];
+          const cost = costs[p.tier];
+          const less = cost ? cost.month * 12 - cost.year : 0;
           const ask = askHref(`Hello, I would like the ${name} plan for my pharmacy, paid ${paid === 'year' ? 'yearly' : 'monthly'}.`);
           return (
             <li key={p.tier} className="grid gap-x-12 gap-y-6 py-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,0.75fr)]">
@@ -51,15 +56,13 @@ export function Plans() {
               </ul>
               <div className="lg:text-right">
                 <p>
-                  <span className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">{p.month > 0 ? rupees(p[paid]) : 'Free'}</span>{' '}
-                  {p.month > 0 && <span className="ml-1 text-muted">a {paid}</span>}
+                  <span className="text-[2.25rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">{cost ? inRupees(cost[paid]) : 'Free'}</span>{' '}
+                  {cost && <span className="ml-1 text-muted">a {paid}</span>}
                 </p>
-                {p.month > 0 && (
-                  <p className="mt-2 text-muted">
-                    {paid === 'year' ? `${rupees(p.month * 12 - p.year)} less than paying monthly` : `${rupees(p.year)} if you pay yearly`}
-                  </p>
+                {cost && less > 0 && (
+                  <p className="mt-2 text-muted">{paid === 'year' ? `${inRupees(less)} less than paying monthly` : `${inRupees(cost.year)} if you pay yearly`}</p>
                 )}
-                {p.month === 0 ? (
+                {!cost ? (
                   <Link href="/pharmacies/new" className="btn btn-primary mt-5">
                     Start free
                   </Link>
@@ -79,11 +82,16 @@ export function Plans() {
       <dl className="mt-8 grid gap-x-20 gap-y-6 sm:grid-cols-2">
         <div>
           <dt className="font-semibold">More than one store?</dt>
-          <dd className="mt-1 text-muted">Each licensed store has its own page and plan. On Growth and Pro, every store after the first costs {EXTRA_PREMISES_DISCOUNT}% less.</dd>
+          <dd className="mt-1 text-muted">
+            Each licensed store has its own page and plan.
+            {prices.extraStoreDiscount > 0 && ` On Growth and Pro, every store after the first costs ${prices.extraStoreDiscount}% less.`}
+          </dd>
         </div>
         <div>
           <dt className="font-semibold">Want us to set it up?</dt>
-          <dd className="mt-1 text-muted">For {rupees(SETUP_FEE)}, paid once, we enter your details and prepare your first stock file.</dd>
+          <dd className="mt-1 text-muted">
+            {prices.setupFee > 0 ? `For ${inRupees(prices.setupFee)}, paid once, we` : 'We'} enter your details and prepare your first stock file{prices.setupFee === 0 && ', free of charge'}.
+          </dd>
         </div>
       </dl>
     </section>

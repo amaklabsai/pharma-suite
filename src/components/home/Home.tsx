@@ -8,6 +8,7 @@ import { formatINR } from '@/lib/compliance';
 import { SAMPLE_SLUG } from '@/lib/data/adapter';
 import { SEED_MEDICINES, SEED_PHARMACIST_PROFILE as PHARMACIST, SEED_STORE_PROFILE as STORE } from '@/lib/data/seed';
 import { STOCK_LABEL, needsPrescription, telHref } from '@/lib/labels';
+import type { Prices } from '@/lib/plans';
 import { DraftStores } from './DraftStores';
 import { Plans } from './Plans';
 
@@ -44,7 +45,7 @@ const SHELF = SEED_MEDICINES.filter((m) => !needsPrescription(m.scheduleClass) &
 
 const linkStyle = 'rounded-[10px] px-3 py-2.5 font-medium text-white/90 transition-colors hover:text-white';
 
-export function Home() {
+export function Home({ prices }: { prices: Prices }) {
   const ask = askHref('Hello, I have a question about a page for my pharmacy.');
   const { name, whatsapp, phone, email, hours } = BUSINESS;
 
@@ -165,7 +166,7 @@ export function Home() {
           </ol>
         </section>
 
-        <Plans />
+        <Plans prices={prices} />
         <DraftStores />
 
         <section className="wrap mt-20 grid gap-x-20 gap-y-8 sm:mt-28 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)]">

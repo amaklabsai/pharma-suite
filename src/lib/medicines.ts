@@ -20,7 +20,6 @@ export const MEDICINE_COLUMNS: Record<Exclude<keyof MedicineItem, 'id' | 'isImpo
   priorPrice30d: 'prior_price_30d',
   sellingPrice: 'selling_price',
   ptr: 'ptr',
-  ptc: 'ptc',
   dpcoCeilingPrice: 'dpco_ceiling_price',
   gstRate: 'gst_rate',
   hsnCode: 'hsn_code',
@@ -40,12 +39,12 @@ export type MedicineRow = Record<string, Value>;
 
 export const MEDICINE_SELECT = ['id', 'is_imported', 'updated_at', ...Object.values(MEDICINE_COLUMNS)].join(', ');
 
-/** Kept from visitors: how many are left, trade prices, and the mark on banned combinations, which they never see at all. */
-const PRIVATE = new Set<string>(['quantity_available', 'ptr', 'ptc', 'is_banned_fdc']);
+/** Kept from visitors: how many are left, what the store paid, and the mark on banned combinations, which they never see at all. */
+const PRIVATE = new Set<string>(['quantity_available', 'ptr', 'is_banned_fdc']);
 export const PUBLIC_MEDICINE_COLUMNS = ['id', 'is_imported', ...Object.values(MEDICINE_COLUMNS)].filter((c) => !PRIVATE.has(c));
 
 /** The app writes "not given" as 0 for these, and the database as null. */
-const ZERO_MEANS_BLANK = new Set<string>(['quantityAvailable', 'priorPrice30d', 'sellingPrice', 'ptr', 'ptc'] satisfies Key[]);
+const ZERO_MEANS_BLANK = new Set<string>(['quantityAvailable', 'priorPrice30d', 'sellingPrice', 'ptr'] satisfies Key[]);
 
 function toColumn(key: string, value: Value): Value {
   if (ZERO_MEANS_BLANK.has(key)) return value || null;
@@ -74,7 +73,7 @@ export interface PackedStock {
 }
 
 export function packStock(rows: MedicineRow[]): PackedStock {
-  const columns = [...PUBLIC_MEDICINE_COLUMNS, 'ptr', 'ptc'];
+  const columns = [...PUBLIC_MEDICINE_COLUMNS, 'ptr'];
   return { columns, rows: rows.map((row) => columns.map((c) => row[c] ?? null)) };
 }
 
@@ -93,6 +92,7 @@ export function changedColumns(next: MedicineItem, saved?: MedicineItem): Medici
 const RULES: [RegExp, string][] = [
   [/medicines_one_per_code/, 'Another medicine already uses this code. If you don’t see it, reload the page.'],
   [/price_within_mrp/, 'The selling price is above the MRP.'],
+  [/ptr_within_mrp/, 'The PTR is above the MRP.'],
   [/price_within_ceiling/, 'The selling price is above the government ceiling price.'],
   [/discount_needs_30_day_low/, 'Add the lowest price of the last 30 days. It is needed when you sell below the MRP.'],
   [/pregabalin_is/, 'Pregabalin is Schedule H1 by law. Mark it as pregabalin and choose Schedule H1.'],

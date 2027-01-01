@@ -29,7 +29,6 @@ export const toCells = (m: MedicineItem): Cells =>
       prior_price_30d: m.priorPrice30d || '',
       selling_price: m.sellingPrice || '',
       ptr: m.ptr || '',
-      ptc: m.ptc || '',
       dpco_ceiling_price: m.dpcoCeilingPrice ?? '',
       gst_rate: m.gstRate ?? '',
       net_quantity_lmpc: m.netQuantityLmpc,
@@ -96,7 +95,6 @@ const emptyMedicine = (id: string, skuCode: string): MedicineItem => ({
   priorPrice30d: 0,
   sellingPrice: 0,
   ptr: 0,
-  ptc: 0,
   dpcoCeilingPrice: null,
   gstRate: null,
   hsnCode: '',
@@ -221,7 +219,6 @@ export function readStock({ headings, rows }: StockTable, match: ColumnMatch, cu
     const priorPrice30d = number('prior_price_30d', '30-day price', base.priorPrice30d);
     if (sellingPrice > 0 && sellingPrice < mrp && priorPrice30d === 0) problems.push('the lowest price in the last 30 days is missing, and it is needed when you sell below MRP');
     const ptr = number('ptr', 'PTR', base.ptr);
-    const ptc = number('ptc', 'PTC', base.ptc);
     const ceiling = number('dpco_ceiling_price', 'ceiling price', base.dpcoCeilingPrice ?? 0);
 
     const rawDate = get('best_before_date');
@@ -255,7 +252,6 @@ export function readStock({ headings, rows }: StockTable, match: ColumnMatch, cu
       priorPrice30d,
       sellingPrice,
       ptr,
-      ptc,
       dpcoCeilingPrice: ceiling > 0 ? ceiling : null,
       // Medicines are taxed at 5% or nil. Anything else is left for a person to check.
       gstRate: gst === undefined ? base.gstRate : gst === 0 || gst === 5 ? gst : null,

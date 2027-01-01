@@ -7,6 +7,7 @@ import { validateMedicineItem } from '../../src/lib/compliance.ts';
 import { brandWithStrength, fillFrom, h1Salt, readMedicineList, readSalts, shortForm } from '../../src/lib/medicine-list.ts';
 import { TERMS, TERMS_VERSION, registerCsv } from '../../src/lib/medicine-terms.ts';
 import { RESERVED_SLUGS } from '../../src/lib/slug.ts';
+import { PRICE_COLUMNS, STARTING_PRICES, priceChanges, priceProblems, toPriceRow, toPrices } from '../../src/lib/plans.ts';
 import { missingDetails } from '../../src/lib/disclosures.ts';
 import { MEDICINE_COLUMNS, PUBLIC_MEDICINE_COLUMNS, brokenRule, changedColumns, packStock, toMedicine, unpackStock } from '../../src/lib/medicines.ts';
 import { openDatabase } from './local-db.mjs';
@@ -359,11 +360,15 @@ test('approval needs the pharmacist, the prescription and every check', async ()
 });
 
 test('trade prices show only when the owner turns them on', async () => {
-  await db.as(U.ownerA, 'update public.medicines set ptr = 30, ptc = 40 where id = $1', [med.otc]);
+  await db.as(U.ownerA, 'update public.medicines set ptr = 30 where id = $1', [med.otc]);
   const prices = () => rows(null, `select * from public.hospital_prices('store-a')`);
   assert.equal((await prices()).length, 0);
   await db.as(U.ownerA, 'update public.store_profiles set hospital_ptr_ptc_mode = true where pharmacy_id = $1', [A]);
-  assert.ok((await prices()).some((p) => Number(p.ptr) === 30));
+  const shown = (await prices()).find((p) => p.medicine_id === med.otc);
+  assert.deepEqual([Number(shown.ptr), Number(shown.ptc)], [30, 50], 'PTC is the selling price');
+  await refused(db.as(U.ownerA, 'update public.medicines set ptr = 50.01 where id = $1', [med.otc]), /ptr_within_mrp/);
+  const over = validateMedicineItem({ brandName: 'X', genericName: 'x', description: '', warningNote: '', mrp: 50, sellingPrice: 50, ptr: 51, dpcoCeilingPrice: null });
+  assert.ok(over.some((i) => i.severity === 'error' && i.message.startsWith('PTR')));
 });
 
 test('packages open only their own features', async () => {
@@ -468,6 +473,51 @@ test('only an admin gives a pharmacy its own address, and it works while a paid 
   assert.equal((await logged()).length, 2, 'it can be switched off after the plan has ended');
   await db.system('update public.plans set tier = $2, paid_until = $3 where pharmacy_id = $1', [A, was.tier, was.paid]);
   assert.equal(await opens(), false);
+});
+
+test('only an admin sets the plan prices, anyone can read them, and the history stays', async () => {
+  const now = async (who = null) => toPrices((await rows(who, 'select * from public.plan_prices()'))[0]);
+  assert.deepEqual(await now(), STARTING_PRICES, 'nothing changes on the home page by itself');
+  const columns = Object.values(PRICE_COLUMNS);
+  const set = (who, prices) => {
+    const row = toPriceRow(prices);
+    return db.as(who, `insert into public.price_lists (${columns}) values (${columns.map((_, i) => `$${i + 1}`)})`, columns.map((c) => row[c]));
+  };
+  const next = { ...STARTING_PRICES, growthMonth: 1099, growthYear: 10999, setupFee: 0 };
+  for (const who of [null, U.ownerA, U.stranger]) await refused(set(who, next), DENIED);
+  await set(U.admin, next);
+  assert.deepEqual(await now(), next);
+  assert.deepEqual(await now(U.ownerB), next);
+  assert.deepEqual(priceChanges(STARTING_PRICES, next).map((c) => [c.label, c.from, c.to]), [
+    ['Growth, a month', '₹999', '₹1,099'],
+    ['Growth, a year', '₹9,999', '₹10,999'],
+    ['Set-up fee', '₹1,499', '₹0'],
+  ]);
+  assert.equal(await count(U.admin, 'price_lists'), 2);
+  assert.equal(await count(U.ownerA, 'price_lists'), 0);
+  await refused(db.as(null, 'select set_by from public.price_lists'), DENIED);
+  for (const sql of ['update public.price_lists set setup_fee = 1', 'delete from public.price_lists', `insert into public.price_lists (set_by) values ('x')`]) await refused(db.as(U.admin, sql), DENIED);
+
+  // The form and the database refuse the same prices.
+  const cases = [{}, { growthYear: 13188 }, { growthYear: 13189 }, { proMonth: 1098 }, { proMonth: 1099, proYear: 10999 }, { proYear: 10998 }, { growthMonth: 0 }, { extraStoreDiscount: 91 }, { extraStoreDiscount: 0 }, { setupFee: -1 }];
+  for (const change of cases) {
+    const tried = { ...next, ...change };
+    const saved = await set(U.admin, tried).then(() => true, (e) => (assert.match(e.message, /violates check/), false));
+    assert.equal(saved, Object.keys(priceProblems(tried)).length === 0, JSON.stringify(change));
+  }
+  for (const bad of [null, 9.5, NaN]) assert.ok(priceProblems({ ...next, setupFee: bad }).setupFee);
+});
+
+test('an agreed price is for admins only', async () => {
+  const add = (who) => db.as(who, `insert into public.agreed_prices (pharmacy_id, amount, period, note) values ($1, 7999, 'year', 'For 2 years')`, [A]);
+  for (const who of [null, U.ownerA]) await refused(add(who), DENIED);
+  const before = await count(U.ownerA, 'activity_log');
+  await add(U.admin);
+  assert.equal(await count(U.admin, 'agreed_prices'), 1);
+  assert.equal(await count(U.ownerA, 'agreed_prices'), 0);
+  assert.equal((await db.as(U.ownerA, 'update public.agreed_prices set amount = 1')).affectedRows, 0);
+  assert.equal(await count(U.ownerA, 'activity_log'), before, 'the owner gets no hint of it');
+  await db.as(U.admin, 'delete from public.agreed_prices where pharmacy_id = $1', [A]);
 });
 
 test('anyone with an emailed code can start a free pharmacy, up to 3', async () => {
@@ -576,9 +626,9 @@ test('nothing else is open: every table has row rules, and only the listed funct
   const open = (await db.system(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v', 'm') and not relrowsecurity`)).rows;
   assert.deepEqual(open, []);
   const callable = async (role) => (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege($1, oid, 'execute') order by proname::text collate "C"`, [role])).rows.map((r) => r.proname);
-  assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
+  assert.deepEqual(await callable('anon'), ['hospital_prices', 'live_pharmacies', 'may_upload_prescription', 'open_forms', 'plan_prices', 'submit_inquiry', 'submit_order', 'today', 'withdraw_inquiry']);
   assert.deepEqual(await callable('authenticated'), ['accept_invitations', 'accept_medicine_terms', 'admin_add_to_medicine_list', 'admin_check', 'admin_create_pharmacy', 'admin_finish_medicine_list', 'admin_set_own_address', 'admin_set_suspended', 'admin_start_medicine_list', 'confirm_stock', 'hospital_prices', 'import_stock', 'is_admin', 'live_pharmacies', 'may_upload_prescription',
-    'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'suggest_medicines', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
+    'my_invitations', 'my_pharmacies', 'open_forms', 'owned_pharmacies', 'paid_pharmacies', 'plan_prices', 'publish_pharmacy', 'review_order', 'send_for_check', 'sign_yearly_audit', 'start_pharmacy', 'submit_inquiry', 'submit_order', 'suggest_medicines', 'today', 'unpublish_pharmacy', 'withdraw_inquiry']);
   const loose = (await db.system(`select proname from pg_proc where pronamespace in ('public'::regnamespace, 'private'::regnamespace) and proowner = 'migrator'::regrole and not coalesce(proconfig::text like '%search_path%', false)`)).rows;
   assert.deepEqual(loose, [], 'every function pins its search path');
 });
@@ -719,7 +769,8 @@ test('every stock file and shelf check is kept, and nobody can change the record
 
 test('the app knows every medicine column and every stock rule', async () => {
   const columns = (await db.system(`select attname from pg_attribute where attrelid = 'public.medicines'::regclass and attnum > 0 and not attisdropped`)).rows.map((r) => r.attname);
-  assert.deepEqual([...Object.values(MEDICINE_COLUMNS), 'id', 'pharmacy_id', 'sku_key', 'is_imported', 'created_at', 'updated_at'].sort(), columns.sort());
+  assert.deepEqual(// PTC is the selling price, so its own column is not used.
+    [...Object.values(MEDICINE_COLUMNS), 'ptc', 'id', 'pharmacy_id', 'sku_key', 'is_imported', 'created_at', 'updated_at'].sort(), columns.sort());
   const rules = (await db.system(`select conname from pg_constraint where conrelid = 'public.medicines'::regclass and contype in ('c', 'u')`)).rows.map((r) => r.conname);
   assert.ok(rules.length > 5);
   for (const name of rules) assert.ok(brokenRule(`new row for relation "medicines" violates check constraint "${name}"`), name);
@@ -738,6 +789,15 @@ test('a stock file is read exactly, and says what it could not read', () => {
   assert.match(why(`\nA,Balm,x,OTC,OTC,1.5,10`), /Row 3, Balm: quantity “1.5” is not a whole number/);
   assert.match(why(`A,Balm,x,OTC,OTC,1,999999999`), /too large/);
   assert.match(why(`A,${'b'.repeat(201)},${rest}`), /longer than 200/);
+});
+
+test('PTC in a file is the selling price', () => {
+  const match = (headings) => guessColumns(readTable(`${headings}\nA,Balm,40,45`));
+  assert.equal(match('Code,Name,PTR,PTC').selling_price, 'PTC');
+  assert.equal(match('sku_code,brand_name,ptr,ptc').selling_price, 'ptc');
+  assert.equal(match('sku_code,brand_name,selling_price,ptc').selling_price, 'selling_price', 'a list downloaded before PTC was dropped');
+  const [item] = readCsv('sku_code,brand_name,generic_name,category,schedule_class,quantity_available,mrp,ptr,ptc,prior_price_30d\nA,Balm,x,OTC,OTC,1,50,40,45,45').items;
+  assert.deepEqual([item.ptr, item.sellingPrice], [40, 45]);
 });
 
 test('files from billing programs are read with their own headings', () => {

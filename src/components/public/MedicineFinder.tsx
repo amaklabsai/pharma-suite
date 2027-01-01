@@ -188,7 +188,7 @@ export function MedicineFinder({ initialQuery = '' }: { initialQuery?: string })
             <Check checked={inStockOnly} onChange={setInStockOnly}>
               Hide out of stock
             </Check>
-            {(showTradePrices || listed.some((m) => m.ptr > 0 || m.ptc > 0)) && (
+            {(showTradePrices || listed.some((m) => m.ptr > 0)) && (
               <Check checked={showTradePrices} onChange={setShowTradePrices}>
                 Show PTR and PTC prices
               </Check>
@@ -303,7 +303,7 @@ export function MedicineRow({ medicine: m, trade, onOpen }: { medicine: Medicine
               {m.manufacturer}
             </span>
             <Price label="PTR" value={m.ptr} />
-            <Price label="PTC" value={m.ptc} />
+            <Price label="PTC" value={m.sellingPrice} />
           </>
         )}
         <Status tone={stock.tone} className="whitespace-nowrap text-[0.9375rem] max-md:order-2">

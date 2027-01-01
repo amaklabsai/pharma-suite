@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useApp } from '@/components/AppProvider';
-import { hasTier, isExpired, validateMedicineItem } from '@/lib/compliance';
+import { hasTier, isExpired, lacksHospitalPrice, validateMedicineItem } from '@/lib/compliance';
 import { freshnessText, rulesAhead, todayInWords } from '@/lib/labels';
 import { getTodos } from '@/lib/todos';
 import { toActivity } from './Activity';
@@ -31,6 +31,7 @@ export function Today() {
       edited: medicines.filter((m) => m.updatedAt > s.stockLastUpdatedAt).length,
       expired: medicines.length - kept.length,
       breaking: kept.filter((m) => validateMedicineItem(m).some((i) => i.severity === 'error')).length,
+      unpriced: s.hospitalPtrPtcMode ? medicines.filter(lacksHospitalPrice).length : 0,
     },
     audit: { checks: s.darkPatternAuditState, signedAt: s.darkPatternAuditCompletedAt },
   });

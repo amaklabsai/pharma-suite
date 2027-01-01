@@ -75,28 +75,26 @@ export async function getPublicStock({ slug, store }: PublicPharmacy): Promise<P
     const db = visitorClient();
     const [rows, trade] = await Promise.all([
       readMedicines(db, store.id, PUBLIC_MEDICINE_COLUMNS.join(', ')),
-      store.hospitalPtrPtcMode ? readTradePrices(db, slug) : new Map<string, TradePrice>(),
+      store.hospitalPtrPtcMode ? readTradePrices(db, slug) : new Map<string, number | null>(),
     ]);
-    return rows && trade && packStock(rows.map((row) => ({ ...row, ...trade.get(String(row.id)) })));
+    return rows && trade && packStock(rows.map((row) => ({ ...row, ptr: trade.get(String(row.id)) ?? null })));
   } catch {
     return null;
   }
 }
 
-type TradePrice = { ptr: number | null; ptc: number | null };
-
-/** The database returns these only when the owner chose to show them. */
+/** PTR by medicine. The database returns it only when the owner chose to show it. */
 async function readTradePrices(db: ReturnType<typeof visitorClient>, slug: string) {
-  const prices = new Map<string, TradePrice>();
+  const prices = new Map<string, number | null>();
   let last = '';
   for (;;) {
     let query = db.rpc('hospital_prices', { p_slug: slug }).order('medicine_id').limit(1000);
     if (last) query = query.gt('medicine_id', last);
     const { data, error } = await query;
     if (error) return null;
-    const rows = data as (TradePrice & { medicine_id: string })[];
+    const rows = data as { medicine_id: string; ptr: number | null }[];
     if (rows.length === 0) return prices;
-    for (const { medicine_id, ptr, ptc } of rows) prices.set(medicine_id, { ptr, ptc });
+    for (const { medicine_id, ptr } of rows) prices.set(medicine_id, ptr);
     last = rows[rows.length - 1].medicine_id;
   }
 }

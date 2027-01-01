@@ -29,6 +29,8 @@ export interface TodoFacts {
     edited: number;
     expired: number;
     breaking: number;
+    /** No PTR, selling price or company, at a pharmacy that shows hospital prices. */
+    unpriced: number;
   };
   audit: { checks: Record<string, boolean>; signedAt: string | null };
 }
@@ -68,6 +70,8 @@ export function getTodos({ tier, store, pharmacist, gaps, waiting, stock, audit 
   add(stock.count > 0 && Boolean(stock.confirmedAt) && fresh.status !== 'fresh', fresh.status === 'overdue' ? 'bad' : 'warn', 'Update the stock list', fresh.next, 'stock');
   add(stock.expired > 0, 'bad', `Remove ${countLabel(stock.expired, 'expired medicine')}`, 'Already hidden from customers', 'stock');
   add(stock.breaking > 0, 'bad', `Fix ${countLabel(stock.breaking, 'medicine that breaks a rule', 'medicines that break a rule')}`, 'Price, wording or a banned combination', 'stock');
+
+  add(stock.unpriced > 0, 'warn', `Complete ${countLabel(stock.unpriced, 'medicine')} for the hospital price list`, 'The PTR, price or company is missing', 'stock');
 
   const until = pharmacist.registrationValidUpto;
   const ended = until < indianDate();

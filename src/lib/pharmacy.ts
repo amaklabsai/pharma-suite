@@ -67,26 +67,29 @@ export async function getDetails(pharmacyId: string): Promise<Details> {
 }
 
 /** How many medicines need someone to look at them. */
-export async function getStockProblems(pharmacyId: string, confirmedAt: string) {
+export async function getStockProblems(pharmacyId: string, confirmedAt: string, hospital: boolean) {
   const db = await serverClient();
   const count = () => db.from('medicines').select('id', { count: 'exact', head: true }).eq('pharmacy_id', pharmacyId);
   const today = indianDate();
-  const [edited, expired, breaking] = await Promise.all([
-    confirmedAt ? count().gt('updated_at', confirmedAt) : { count: 0, error: null },
+  const inDate = `best_before_date.is.null,best_before_date.gte.${today}`;
+  const none = { count: 0, error: null };
+  const [edited, expired, breaking, unpriced] = await Promise.all([
+    confirmedAt ? count().gt('updated_at', confirmedAt) : none,
     count().lt('best_before_date', today),
     // Nothing else that breaks a rule can be saved. A banned combination can, so it isn't put on sale by mistake.
-    count().eq('is_banned_fdc', true).or(`best_before_date.is.null,best_before_date.gte.${today}`),
+    count().eq('is_banned_fdc', true).or(inDate),
+    hospital ? count().eq('is_banned_fdc', false).or(inDate).or('ptr.is.null,selling_price.is.null,manufacturer.eq.""') : none,
   ]);
-  const error = edited.error ?? expired.error ?? breaking.error;
+  const error = edited.error ?? expired.error ?? breaking.error ?? unpriced.error;
   if (error) throw new Error(`Could not count the medicines to look at: ${error.message}`);
-  return { edited: edited.count ?? 0, expired: expired.count ?? 0, breaking: breaking.count ?? 0 };
+  return { edited: edited.count ?? 0, expired: expired.count ?? 0, breaking: breaking.count ?? 0, unpriced: unpriced.count ?? 0 };
 }
 
-/** When the stock list was last checked against the shelf. Empty until then. */
-export async function getStockDate(pharmacyId: string): Promise<string> {
-  const { data, error } = await (await serverClient()).from('store_profiles').select('stock_last_updated_at').eq('pharmacy_id', pharmacyId).single();
+/** When the stock list was last checked against the shelf, empty until then, and whether customers see hospital prices. */
+export async function getStockSettings(pharmacyId: string): Promise<{ confirmedAt: string; hospital: boolean }> {
+  const { data, error } = await (await serverClient()).from('store_profiles').select('stock_last_updated_at, hospital_ptr_ptc_mode').eq('pharmacy_id', pharmacyId).single();
   if (error) throw new Error(`Could not read when the stock was checked: ${error.message}`);
-  return data.stock_last_updated_at ?? '';
+  return { confirmedAt: data.stock_last_updated_at ?? '', hospital: data.hospital_ptr_ptc_mode };
 }
 
 export interface SuggestionState {

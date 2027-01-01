@@ -4,7 +4,7 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { MagnifyingGlass, PencilSimple, Plus, UploadSimple } from '@phosphor-icons/react';
 import { Empty, Note, Status, useToast } from '@/components/ui';
-import { countLabel, formatDateIN, formatINR, isExpired, validateMedicineItem } from '@/lib/compliance';
+import { countLabel, formatDateIN, formatINR, isExpired, lacksHospitalPrice, validateMedicineItem } from '@/lib/compliance';
 import { STOCK_LABEL, freshnessText, isCounterOnly, issueText, needsPrescription } from '@/lib/labels';
 import type { MedicineItem, StockStatus } from '@/lib/types';
 import { usePaged } from '@/lib/use-paged';
@@ -15,7 +15,7 @@ import { StockImport } from './StockImport';
 import type { StockStore } from './stock-store';
 import { WordingCheck } from './WordingCheck';
 
-type Show = 'all' | 'attention' | 'low' | 'expiring' | 'counter';
+type Show = 'all' | 'attention' | 'low' | 'expiring' | 'counter' | 'unpriced';
 
 const expiresSoon = (m: MedicineItem) =>
   Boolean(m.bestBeforeDate) && !isExpired(m) && new Date(m.bestBeforeDate).getTime() - Date.now() < 90 * 86400000;
@@ -28,6 +28,7 @@ const SHOW: Record<Show, { label: string; match: (m: MedicineItem) => boolean }>
   low: { label: 'Low or out of stock', match: (m) => m.stockStatus !== 'in_stock' },
   expiring: { label: 'Expires in 90 days', match: expiresSoon },
   counter: { label: 'Counter only', match: isCounterOnly },
+  unpriced: { label: 'Hospital price missing', match: lacksHospitalPrice },
 };
 
 export function Stock({ store }: { store: StockStore }) {
@@ -117,7 +118,7 @@ export function Stock({ store }: { store: StockStore }) {
           />
         </div>
         <select aria-label="Show" className="input sm:w-56!" value={show} onChange={(e) => setShow(e.target.value as Show)}>
-          {(Object.keys(SHOW) as Show[]).map((k) => (
+          {(Object.keys(SHOW) as Show[]).filter((k) => k !== 'unpriced' || store.hospital).map((k) => (
             <option key={k} value={k}>
               {SHOW[k].label}
             </option>
@@ -162,6 +163,11 @@ export function Stock({ store }: { store: StockStore }) {
                     {(expired || errors.length > 0) && (
                       <Status tone="bad" className="mt-0.5 items-start! text-[0.9375rem] [&>span:first-child]:mt-1.5">
                         {expired ? 'Past its best-before date. Hidden from customers.' : issueText(errors[0])}
+                      </Status>
+                    )}
+                    {store.hospital && lacksHospitalPrice(m) && (
+                      <Status tone="warn" className="mt-0.5 items-start! text-[0.9375rem] [&>span:first-child]:mt-1.5">
+                        {!(m.ptr > 0) ? 'No PTR' : !(m.sellingPrice > 0) ? 'No selling price' : 'No company'} for the hospital price list
                       </Status>
                     )}
                   </div>

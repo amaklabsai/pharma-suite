@@ -19,6 +19,7 @@ const message = (error: Parameters<typeof saveMessage>[0]) => brokenRule(error.m
 interface Props {
   pharmacyId: string;
   confirmedAt: string;
+  hospital: boolean;
   checker: string;
   locked?: string;
   historyHref: string;
@@ -29,7 +30,7 @@ interface Props {
 }
 
 /** The stock screens, kept in the database. It checks again who may do what. */
-export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, historyHref, earlier, suggestions, owner, storeHref }: Props) {
+export function PharmacyStock({ pharmacyId, confirmedAt, hospital, checker, locked, historyHref, earlier, suggestions, owner, storeHref }: Props) {
   const router = useRouter();
   const [medicines, setMedicines] = useState<MedicineItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -91,6 +92,7 @@ export function PharmacyStock({ pharmacyId, confirmedAt, checker, locked, histor
       store={{
         medicines,
         confirmedAt: confirmed,
+        hospital,
         checker,
         locked,
         historyHref,

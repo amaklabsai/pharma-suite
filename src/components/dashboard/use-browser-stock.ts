@@ -17,6 +17,7 @@ export function useBrowserStock(): StockStore {
   return {
     medicines,
     confirmedAt: storeProfile.stockLastUpdatedAt,
+    hospital: storeProfile.hospitalPtrPtcMode,
     checker: adminActor,
     suggestCredit: 'The sample knows only a few medicines.',
     suggest: async (text) => SAMPLE_LIST.filter((m) => key(m.name).startsWith(key(text))),

@@ -15,6 +15,8 @@ export interface StockStore {
   medicines: MedicineItem[];
   /** When someone last checked the list against the shelf. Empty until then. */
   confirmedAt: string;
+  /** Customers see the company, PTR and PTC. */
+  hospital: boolean;
   /** Who is signed in, offered as the person who checked. */
   checker: string;
   /** Why nothing can be changed. The list still shows. */

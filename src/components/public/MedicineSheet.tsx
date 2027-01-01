@@ -87,7 +87,7 @@ export function MedicineSheet({ medicine: m, onClose }: { medicine: MedicineItem
           ['MRP, all taxes included', m.mrp > 0 && formatINR(m.mrp)],
           ['Government ceiling price', m.dpcoCeilingPrice !== null && formatINR(m.dpcoCeilingPrice)],
           ['PTR (price to pharmacy)', s.hospitalPtrPtcMode && m.ptr > 0 && formatINR(m.ptr)],
-          ['PTC (price to you)', s.hospitalPtrPtcMode && m.ptc > 0 && formatINR(m.ptc)],
+          ['PTC (price to you)', s.hospitalPtrPtcMode && m.sellingPrice > 0 && formatINR(m.sellingPrice)],
           ['GST', m.gstRate === null ? '' : m.gstRate === 0 ? 'None (life-saving drug)' : `${m.gstRate}%, included`],
           ['HSN code', m.hsnCode],
           ['Cost to send it back', delivers && !block && m.returnShippingCost !== null && formatINR(m.returnShippingCost)],

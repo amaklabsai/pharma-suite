@@ -33,8 +33,9 @@ For sign-in, first copy `.env.example` to `.env.local` and fill in both values. 
 | `/pharmacies/<address>/people` | Publishing the page or taking it offline, the package, and people. Owners invite and remove staff, and mark the pharmacist |
 | `/admin` | For platform admins: every pharmacy, with those waiting to be checked first, who owns it, its plan, and which renewals are due |
 | `/admin/new` | Create a pharmacy and invite its owner |
+| `/admin/prices` | Set the plan prices on the home page, and see past changes |
 | `/admin/medicine-list` | Replace the list that suggests medicines in every pharmacy's stock form |
-| `/admin/<address>` | Change its plan, invite or remove people, approve it or send it back, switch on its own web address, take its page down, see its history |
+| `/admin/<address>` | Change its plan, invite or remove people, approve it or send it back, switch on its own web address, note the price you agreed (its owner can't see this), take its page down, see its history |
 | `/medicine-terms` | The terms for medicine suggestions, with the SNOMED CT notice |
 | `/site/<address>` | A published pharmacy's public page, with `/medicines` and `/policies`, and `/inquiry` and `/order` when its package includes them |
 | `<address>.dawaready.com` | The same public page at the pharmacy's own short address, once an admin switches it on. Growth and Pro |
@@ -77,6 +78,7 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 - `src/lib/medicine-list.ts` turns the package into rows and gives salts their Indian names. A new list is sent in parts from the admin's browser and replaces the old one only when all of it has arrived.
 - Choosing a suggestion never fills in the price, pack, expiry, stock, type or sale rule, except that pregabalin is always H1. For other Schedule H1 salts the form only says to check the pack.
 - Don't name a column `columns`, `select`, `order`, `limit` or `offset`: they mean something else in the data address, so a filter on them is ignored without an error.
+- A hospital pharmacy's owner can show the company, PTR and PTC. PTR is what the store paid. PTC is the selling price, so there is no separate field for it, and the column `ptc` is not used.
 - Pharmacist photos are public files under `<pharmacy id>/`. Replacing one uploads a new file, then removes the old one.
 
 ### Customers' details
@@ -92,7 +94,8 @@ They are live in the Supabase project `PHARMA-india` (Mumbai). Never edit a file
 ### The home page
 
 - `src/lib/business.ts` holds the name, WhatsApp number, phone, email and hours shown on it. Blank ones are left out, and with no way to reach you the contact section and "Ask" buttons are left out too.
-- `src/lib/plans.ts` holds the prices and what each plan includes. List only what a published pharmacy can use today. Not yet: hospital prices (PTR and PTC), and public pages in Hindi. Add a pharmacy's own web address to Growth once the DNS records below are in place.
+- An admin sets the prices at `/admin/prices`. Each change is a new row in `price_lists`, so the older ones are the history. The home page is kept ready-made and drawn again on each change, so building the site needs the database, with that table in it.
+- `src/lib/plans.ts` holds what each plan includes, and the rules for prices, which the table repeats. List only what a published pharmacy can use today. Hospital prices work but aren't listed yet. Not built: public pages in Hindi. Add a pharmacy's own web address to Growth once the DNS records below are in place.
 - Nothing is sold online. An owner starts on Starter, which is free and never ends. For Growth and Pro they ask, and an admin sets the plan and its last paid day.
 
 ### A pharmacy's own web address

@@ -78,9 +78,9 @@ export interface MedicineItem {
   quantityAvailable: number;
   mrp: number;
   priorPrice30d: number;
+  /** What the customer pays. A hospital pharmacy's list calls it PTC. */
   sellingPrice: number;
   ptr: number; // Price to Retailer
-  ptc: number; // Price to Consumer
   dpcoCeilingPrice: number | null;
   gstRate: number | null; // 5 or 0 (Nil life-saving). Null: not given
   hsnCode: string;

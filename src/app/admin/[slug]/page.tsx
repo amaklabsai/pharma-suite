@@ -2,17 +2,20 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageStatus } from '@/components/account/PageStatus';
 import { People } from '@/components/account/People';
+import { AgreedPrice } from '@/components/admin/AgreedPrice';
 import { CheckForm } from '@/components/admin/CheckForm';
 import { OwnAddress } from '@/components/admin/OwnAddress';
 import { PlanForm } from '@/components/admin/PlanForm';
 import { TakeDown } from '@/components/admin/TakeDown';
 import { Facts, Note } from '@/components/ui';
 import { getPeople, getTakeDownReason } from '@/lib/access';
-import { getHistory, getPharmacy, requireAdmin } from '@/lib/admin';
+import { getAgreedPrice, getHistory, getPharmacy, requireAdmin } from '@/lib/admin';
 import { ownUrl } from '@/lib/business';
-import { formatDateIN } from '@/lib/compliance';
+import { TIER_LABELS, formatDateIN } from '@/lib/compliance';
 import { NOT_PROVIDED } from '@/lib/disclosures';
 import { coversOwnAddress, indianDate, paidUntil, toIndianDate } from '@/lib/plan-dates';
+import { inRupees } from '@/lib/plans';
+import { getPrices } from '@/lib/prices';
 
 export const metadata: Metadata = { title: 'Manage a pharmacy' };
 
@@ -34,14 +37,18 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
     );
   }
 
-  const [{ people, invitations }, history, takenDown] = await Promise.all([
+  const [{ people, invitations }, history, agreed, prices, takenDown] = await Promise.all([
     getPeople(p.id),
     getHistory(p.id),
+    getAgreedPrice(p.id),
+    getPrices(),
     p.suspended_at ? getTakeDownReason(p.id) : null,
   ]);
   const s = p.store_profiles;
   const given = (value: string | null) => value?.trim() || <span className="font-normal text-muted">{NOT_PROVIDED}</span>;
   const first = p.checked_at === null;
+  const { tier } = p.plans;
+  const listed = tier === 'growth' ? [prices.growthMonth, prices.growthYear] : [prices.proMonth, prices.proYear];
   const licence = (
     <section className="mt-14">
       <h2 className="heading">{p.toCheck ? (first ? 'Check this pharmacy' : 'Check the changed details') : 'Licence details'}</h2>
@@ -122,13 +129,22 @@ export default async function AdminPharmacyPage({ params }: { params: Promise<{ 
         />
       </section>
 
+      {(tier !== 'starter' || agreed) && (
+        <AgreedPrice
+          key={`agreed ${JSON.stringify(agreed)}`}
+          pharmacyId={p.id}
+          saved={agreed}
+          now={tier === 'starter' ? '' : `${TIER_LABELS[tier].name} is now ${inRupees(listed[0])} a month or ${inRupees(listed[1])} a year on the home page.`}
+        />
+      )}
+
       <OwnAddress pharmacyId={p.id} url={ownUrl(p.slug)} on={p.own_address} included={coversOwnAddress(p.plans)} live={p.page === 'live'} />
 
       <People pharmacyId={p.id} storeName={s.store_name} me={user.id} viewer="admin" people={people} invitations={invitations} />
 
       {!p.toCheck && licence}
 
-      <TakeDown key={String(p.suspended_at)} pharmacyId={p.id} suspended={p.suspended_at !== null} />
+      <TakeDown key={`taken down ${p.suspended_at}`} pharmacyId={p.id} suspended={p.suspended_at !== null} />
 
       <section className="mt-14">
         <h2 className="heading">History</h2>

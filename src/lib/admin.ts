@@ -7,6 +7,7 @@ import type { RegisterRow } from './medicine-terms';
 import { indianDate, pageState, paidUntil, toIndianDate, type PageRow, type PageState, type PlanRow } from './plan-dates';
 import { serverClient } from './supabase/server';
 import type { PackageTier } from './types';
+import type { Agreed } from '@/components/admin/AgreedPrice';
 
 /** Every page under /admin calls this first. The database refuses everyone else anyway. */
 export async function requireAdmin(next: string) {
@@ -125,6 +126,13 @@ export async function getPharmacy(slug: string) {
   if (error) throw new Error(`Could not read this pharmacy: ${error.message}`);
   if (!data) return null;
   return { ...data, daysLeft: daysLeft(data.plans), page: pageState(data, data.plans), toCheck: toCheck(data) };
+}
+
+/** What this pharmacy was promised, or null. Its owner never sees it. */
+export async function getAgreedPrice(pharmacyId: string): Promise<Agreed | null> {
+  const { data, error } = await (await serverClient()).from('agreed_prices').select('amount, period, note').eq('pharmacy_id', pharmacyId).maybeSingle();
+  if (error) throw new Error(`Could not read the agreed price: ${error.message}`);
+  return data;
 }
 
 /** The medicine list that is searched now, or null before the first one. */

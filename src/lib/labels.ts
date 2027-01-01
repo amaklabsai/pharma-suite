@@ -115,6 +115,7 @@ export function issueText(issue: ComplianceIssue): string {
     case 'GSR_220E':
       return 'Counter only. Customers can’t order it for delivery.';
     default:
+      if (issue.message.startsWith('PTR')) return 'The PTR is above the MRP.';
       return issue.message.includes('MRP') ? 'The selling price is above the MRP.' : 'The selling price is above the government ceiling price.';
   }
 }

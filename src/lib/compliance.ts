@@ -129,6 +129,9 @@ export function isExpired(item: MedicineItem, now = new Date()): boolean {
   return !Number.isNaN(end.getTime()) && end < now;
 }
 
+/** A hospital pharmacy's list shows the company, PTR and the selling price, so each should be there. getStockProblems counts the same. */
+export const lacksHospitalPrice = (m: MedicineItem) => isPublicItem(m) && (!(m.ptr > 0) || !(m.sellingPrice > 0) || !m.manufacturer.trim());
+
 /** Banned combinations and expired stock never reach the public list. */
 export function isPublicItem(item: MedicineItem): boolean {
   return !item.isBannedFdc && !isExpired(item);
@@ -226,6 +229,15 @@ export function validateMedicineItem(item: MedicineItem): ComplianceIssue[] {
       ruleRef: 'DPCO 2013 Para 26 / LMPC s. 18(2)',
       category: 'E_COMM_2026',
       message: `Selling price (Rs ${item.sellingPrice.toFixed(2)}) exceeds printed MRP (Rs ${item.mrp.toFixed(2)}).`,
+    });
+  }
+
+  if (item.ptr > item.mrp) {
+    issues.push({
+      severity: 'error',
+      ruleRef: 'DPCO 2013 Para 26',
+      category: 'E_COMM_2026',
+      message: `PTR (Rs ${item.ptr.toFixed(2)}) exceeds printed MRP (Rs ${item.mrp.toFixed(2)}).`,
     });
   }
 
